@@ -1,0 +1,2 @@
+-- Seed data for Petze (Cairo/Giza). Populated in Phase 2 from src/data/* mocks.
+-- Applied with: supabase db reset   (local) or linked remote seed workflow.

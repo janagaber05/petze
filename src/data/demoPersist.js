@@ -1,5 +1,10 @@
 /** Shared localStorage helpers for demo mock data (versioned, safe). */
 
+/**
+ * localStorage demo persistence.
+ * Active while VITE_USE_MOCK=true (default). When Phase 4 wires live services,
+ * data modules should call `useLiveBackend()` from `src/lib/env.js` and skip these helpers.
+ */
 export const DEMO_DATA_VERSION = '1'
 
 export const DEMO_VERSION_KEY = 'petze.demo.version'

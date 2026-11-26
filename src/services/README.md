@@ -1,0 +1,11 @@
+# Petze services
+
+All Supabase / R2 access lives here. Screens and `src/data/*` modules call these functions; they never import `@supabase/supabase-js` or R2 SDKs directly.
+
+| File | Responsibility |
+|------|----------------|
+| `storage.service.js` | R2 uploads via Edge Function signed URLs |
+| `pets.service.js` | Pet Profile Hub (Phase 4+) |
+| `…` | Added per domain in Phase 4 |
+
+While `VITE_USE_MOCK=true` (default), `src/data/*` keeps using localStorage seeds. Set `VITE_USE_MOCK=false` after Phase 2–3 to route through services.

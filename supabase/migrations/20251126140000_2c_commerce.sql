@@ -1274,6 +1274,7 @@ begin
     v_subtotal + v_delivery_fee + v_service_fee - v_discount
   );
 
+  -- Wallet sufficiency checked by apply_wallet_delta after insert (same txn → full rollback)
   v_number := 'PZ-' || lpad(nextval('public.order_number_seq')::text, 5, '0');
   v_order_id := gen_random_uuid();
 
@@ -1377,6 +1378,19 @@ begin
 
     insert into public.promotion_redemptions (promo_id, profile_id, order_id)
     values (v_promo_id, v_uid, v_order_id);
+  end if;
+
+  -- Wallet debit in same transaction (apply_wallet_delta from 2e)
+  if p_payment_method = 'wallet' and v_total > 0 then
+    perform public.apply_wallet_delta(
+      v_uid,
+      -v_total,
+      'payment',
+      'Order payment',
+      'دفع طلب',
+      'order',
+      v_order_id
+    );
   end if;
 
   update public.cart_items
@@ -1663,6 +1677,37 @@ begin
 
   if p_to_status = 'cancelled' then
     perform public.restore_order_stock(p_order_id);
+
+    -- Auto-refund wallet-paid orders (apply_wallet_delta from 2e)
+    if v_order.payment_method = 'wallet' and v_order.total_amount > 0 then
+      perform public.apply_wallet_delta(
+        v_order.customer_id,
+        v_order.total_amount,
+        'refund',
+        'Order cancelled · wallet refund',
+        'إلغاء طلب · استرداد المحفظة',
+        'order',
+        v_order.id
+      );
+    end if;
+
+    if public.is_staff() then
+      perform public.write_audit_log(
+        'order.cancel',
+        'order',
+        p_order_id,
+        p_note,
+        jsonb_build_object('from', v_from, 'to', p_to_status)
+      );
+    end if;
+  elsif public.is_staff() then
+    perform public.write_audit_log(
+      'order.transition',
+      'order',
+      p_order_id,
+      p_note,
+      jsonb_build_object('from', v_from, 'to', p_to_status)
+    );
   end if;
 
   return v_order;

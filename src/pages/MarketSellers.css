@@ -1,0 +1,47 @@
+.market-sellers-page {
+  padding: 14px 20px calc(120px + env(safe-area-inset-bottom, 0px));
+  text-align: start;
+}
+
+.market-sellers-list {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 16px;
+}
+
+.market-seller-row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.market-seller-row img {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+.market-seller-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 14px/1.3 var(--font);
+  color: var(--navy);
+}
+
+.market-seller-row .caption {
+  margin: 4px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.market-seller-row .caption svg {
+  width: 12px;
+  height: 12px;
+}

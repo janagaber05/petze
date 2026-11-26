@@ -1,0 +1,41 @@
+.sub-header {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-block: 2px;
+}
+
+.sub-header h1 {
+  margin: 0;
+  font: 700 18px/1.25 var(--font);
+  color: var(--navy);
+  text-align: center;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-header-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+[dir='rtl'] .sub-header-back svg {
+  transform: scaleX(-1);
+}
+
+.sub-header-spacer {
+  width: 40px;
+  height: 40px;
+}
+
+.sub-header-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 40px;
+  justify-self: end;
+}

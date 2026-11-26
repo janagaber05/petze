@@ -1,0 +1,663 @@
+.lf-page {
+  position: relative;
+  padding: 14px 20px calc(180px + env(safe-area-inset-bottom, 0px));
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 220px);
+  overflow-x: hidden;
+}
+
+.lf-top {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.lf-top h1 {
+  margin: 0;
+  text-align: center;
+  font: var(--h1);
+}
+
+[dir='rtl'] .lf-top .glass-btn svg {
+  transform: scaleX(-1);
+}
+
+.lf-top-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lf-my-posts {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-soft);
+  color: var(--navy);
+  font: 700 12px/1 var(--font);
+  text-decoration: none;
+}
+
+.lf-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-soft);
+  color: var(--navy);
+  font: 700 12px/1 var(--font);
+}
+
+.lf-location svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lf-alert {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-block-start: 28px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--sky-soft);
+}
+
+.lf-alert-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--sky);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-soft);
+}
+
+.lf-alert-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lf-alert p {
+  margin: 0;
+  font: 600 13px/1.35 var(--font);
+  color: var(--navy);
+}
+
+.lf-modes {
+  margin-block-start: 28px;
+}
+
+.lf-search {
+  margin-block-start: 28px;
+}
+
+.lf-filter-btn {
+  flex: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--navy);
+}
+
+.lf-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-block-start: 14px;
+  margin-inline: -20px;
+  padding-inline: 20px;
+  scrollbar-width: none;
+}
+
+.lf-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.lf-chips .chip {
+  flex: none;
+  border: 0;
+  background: var(--white);
+  color: var(--text-muted);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.lf-chips .chip.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.lf-location-card {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  margin-block-start: 28px;
+}
+
+.lf-location-card svg {
+  width: 22px;
+  height: 22px;
+  color: var(--sky);
+}
+
+.lf-map {
+  position: relative;
+  height: 180px;
+  margin-block-start: 28px;
+  overflow: hidden;
+}
+
+.lf-map-art {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(234, 246, 253, 0.55), rgba(241, 245, 249, 0.9)),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 34px,
+      rgba(226, 232, 240, 0.7) 34px,
+      rgba(226, 232, 240, 0.7) 35px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 34px,
+      rgba(226, 232, 240, 0.7) 34px,
+      rgba(226, 232, 240, 0.7) 35px
+    ),
+    var(--sky-soft);
+}
+
+.lf-user-dot {
+  position: absolute;
+  inset-block-start: 52%;
+  inset-inline-start: 48%;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+  box-shadow: 0 0 0 6px rgba(11, 37, 69, 0.22);
+  transform: translate(-50%, -50%);
+}
+
+.lf-map-pin {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--white);
+  border: 3px solid var(--red);
+  box-shadow: var(--shadow-soft);
+  transform: translate(-50%, -50%);
+}
+
+.lf-map-pin.found {
+  border-color: var(--sky);
+}
+
+.lf-map-pin.reunited {
+  border-color: var(--green);
+}
+
+.lf-map-pin img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lf-map-open {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-start: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-soft);
+  color: var(--navy);
+  font: 700 12px/1 var(--font);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lf-list {
+  display: grid;
+  gap: 14px;
+  margin-block-start: 28px;
+}
+
+.lf-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.lf-card-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.lf-card-photo {
+  position: relative;
+  height: 180px;
+  overflow: hidden;
+}
+
+.lf-card-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lf-card-photo .chip {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  z-index: 2;
+}
+
+.lf-tag-lost {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.lf-tag-found {
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.lf-tag-reunited {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.lf-card-body {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  pointer-events: none;
+}
+
+.lf-card-body h3 {
+  margin: 0;
+  font: 800 16px/1.25 var(--font);
+}
+
+.lf-info-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 2px 0 0;
+  font: 600 12px/1.35 var(--font);
+  color: var(--text-muted);
+}
+
+.lf-info-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lf-info-row svg {
+  width: 13px;
+  height: 13px;
+  color: var(--navy);
+}
+
+.lf-reward {
+  justify-self: start;
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.lf-desc {
+  margin: 2px 0 0;
+  font: var(--body);
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lf-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block-start: 8px;
+  pointer-events: auto;
+}
+
+.lf-cta {
+  flex: 1;
+  text-decoration: none;
+}
+
+.lf-share {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: var(--gray-100);
+  box-shadow: none;
+}
+
+.lf-seen {
+  margin: 2px 0 0;
+}
+
+.lf-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 12px;
+  text-align: center;
+}
+
+.lf-empty h2 {
+  margin: 0;
+  font: 700 16px/1.35 var(--font);
+}
+
+.lf-stories-block {
+  margin-block-start: 28px;
+}
+
+.lf-stories-head h2 {
+  margin: 0 0 12px;
+  font: 700 16px/1.25 var(--font);
+}
+
+.lf-stories {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  margin-inline: -20px;
+  padding-inline: 20px;
+  scrollbar-width: none;
+}
+
+.lf-stories::-webkit-scrollbar {
+  display: none;
+}
+
+.lf-story {
+  position: relative;
+  flex: none;
+  width: min(220px, 70vw);
+  height: 140px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  text-decoration: none;
+  color: var(--white);
+}
+
+.lf-story img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lf-story-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 30%, rgba(11, 37, 69, 0.82) 100%);
+}
+
+.lf-story-copy {
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.lf-story-copy strong {
+  font-size: 14px;
+}
+
+.lf-story-copy span {
+  font: var(--caption);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.lf-list {
+  padding-block-end: 72px;
+}
+
+.lf-fab {
+  position: fixed;
+  z-index: 21;
+  /* Sit 16px above the floating tabbar (bottom 16 + height 60) and 16px from the end edge */
+  inset-inline-end: calc((100vw - min(420px, 100vw)) / 2 + 16px);
+  inset-block-end: calc(92px + env(safe-area-inset-bottom, 0px));
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-medium);
+}
+
+.lf-fab svg {
+  width: 24px;
+  height: 24px;
+}
+
+.lf-compose {
+  display: grid;
+  gap: 12px;
+}
+
+.lf-compose-card {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lf-compose-card.lost {
+  background: var(--red-soft);
+  color: var(--navy);
+}
+
+.lf-compose-card.found {
+  background: var(--sky-soft);
+  color: var(--navy);
+}
+
+.lf-compose-card strong {
+  font-size: 15px;
+}
+
+.lf-pet-picks {
+  display: grid;
+  gap: 10px;
+}
+
+.lf-pet-pick {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--gray-100);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lf-pet-pick img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+.lf-pet-pick strong {
+  display: block;
+  font-size: 14px;
+}
+
+.lf-sighting {
+  display: grid;
+  gap: 14px;
+}
+
+.lf-sighting-field {
+  display: grid;
+  gap: 8px;
+}
+
+.lf-sighting-map,
+.lf-photo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px dashed var(--gray-200);
+  border-radius: var(--radius-md);
+  background: var(--gray-100);
+  color: var(--navy);
+  font: 700 13px/1.2 var(--font);
+  cursor: pointer;
+}
+
+.lf-sighting-map svg,
+.lf-photo-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lf-time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lf-time-chips .chip {
+  border: 0;
+  background: var(--gray-100);
+  color: var(--text-muted);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  cursor: pointer;
+}
+
+.lf-time-chips .chip.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.lf-sighting-field textarea {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  font: var(--body);
+  color: var(--text);
+  resize: vertical;
+  background: var(--white);
+}
+
+.lf-sighting-send {
+  width: 100%;
+}
+
+.lf-sighting-done {
+  margin: 8px 0 16px;
+  text-align: center;
+  font: 700 14px/1.4 var(--font);
+  color: var(--green);
+}
+
+.lf-loading .lf-skel-bar {
+  height: 40px;
+  margin-block-end: 28px;
+}
+
+.lf-loading .lf-skel-alert {
+  height: 56px;
+  margin-block-end: 28px;
+}
+
+.lf-loading .lf-skel-segment {
+  height: 44px;
+  border-radius: var(--radius-pill);
+  margin-block-end: 28px;
+}
+
+.lf-loading .lf-skel-search {
+  height: 48px;
+  border-radius: var(--radius-pill);
+  margin-block-end: 28px;
+}
+
+.lf-loading .lf-skel-map {
+  height: 180px;
+  margin-block-end: 28px;
+}
+
+.lf-loading .lf-card {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 14px;
+  margin-block-end: 14px;
+  overflow: hidden;
+}
+
+.lf-skel-photo {
+  height: 160px;
+  border-radius: 0;
+}
+
+.lf-skel-lines {
+  display: grid;
+  gap: 8px;
+  padding-inline: 14px;
+}
+
+.lf-skel-lines .skeleton {
+  height: 12px;
+}
+
+.lf-skel-lines .skeleton.short {
+  width: 45%;
+}

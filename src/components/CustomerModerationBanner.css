@@ -1,0 +1,17 @@
+.cust-mod-banner {
+  margin: 10px 20px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  font: 600 13px/1.35 var(--font);
+  text-align: start;
+}
+
+.cust-mod-banner.suspended {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.cust-mod-banner.banned {
+  background: #fee2e2;
+  color: #b91c1c;
+}

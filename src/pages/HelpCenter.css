@@ -1,0 +1,150 @@
+.help-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.help-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.help-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.help-spacer {
+  width: 40px;
+}
+
+.help-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.help-search {
+  margin-block-start: 16px;
+}
+
+.help-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-block-start: 14px;
+  padding-block-end: 4px;
+  scrollbar-width: none;
+}
+
+.help-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.help-chips .chip {
+  border: 0;
+  background: var(--white);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.help-chips .chip.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.help-faqs {
+  margin-block-start: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.help-faq {
+  padding: 0;
+  overflow: hidden;
+}
+
+.help-faq-q {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 14px;
+  text-align: start;
+  font: 700 14px/1.35 var(--font);
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.help-chev {
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+  display: grid;
+}
+
+.help-chev.open {
+  transform: rotate(90deg);
+}
+
+.help-chev svg {
+  width: 16px;
+  height: 16px;
+}
+
+.help-faq-a {
+  margin: 0;
+  padding: 0 14px 14px;
+  font: var(--body);
+  color: var(--text-muted);
+}
+
+.help-empty {
+  text-align: center;
+  padding: 20px;
+}
+
+.help-contact {
+  margin-block-start: 18px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.help-contact h2 {
+  margin: 0;
+  font: 700 15px/1.3 var(--font);
+  color: var(--navy);
+}
+
+.help-contact-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.help-contact-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+
+.help-contact-actions .btn svg {
+  width: 16px;
+  height: 16px;
+}

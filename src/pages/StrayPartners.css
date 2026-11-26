@@ -1,0 +1,279 @@
+.sp-page {
+  min-height: 100svh;
+  padding: 14px 20px 140px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--red-soft) 0%, var(--page) 140px);
+}
+
+.sp-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+[dir='rtl'] .sp-top .glass-btn svg {
+  transform: scaleX(-1);
+}
+
+.sp-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 17px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.sp-spacer {
+  width: 40px;
+}
+
+.sp-summary {
+  margin-block-start: 16px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.sp-summary img {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+.sp-summary strong {
+  display: block;
+  font: 800 15px/1.3 var(--font);
+  color: var(--navy);
+}
+
+.sp-summary .caption {
+  margin: 4px 0 0;
+}
+
+.sp-summary .chip {
+  margin-block-start: 8px;
+}
+
+.sp-view {
+  margin-block-start: 16px;
+}
+
+.sp-hint {
+  margin: 12px 0 0;
+}
+
+.sp-list {
+  display: grid;
+  gap: 12px;
+  margin-block-start: 12px;
+}
+
+.sp-card {
+  overflow: hidden;
+}
+
+.sp-card-main {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 12px;
+  padding: 14px;
+}
+
+.sp-card-main img {
+  width: 84px;
+  height: 84px;
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+}
+
+.sp-card-body h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font: 800 15px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.sp-card-body .verified {
+  display: grid;
+  color: var(--sky);
+}
+
+.sp-card-body .verified svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-block-start: 8px;
+}
+
+.sp-species {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--navy);
+}
+
+.sp-species svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sp-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+
+.sp-act {
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  font: 700 13px/1 var(--font);
+  color: var(--white);
+}
+
+.sp-act svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sp-act.call {
+  background: var(--navy);
+}
+
+.sp-act.wa {
+  background: var(--green);
+}
+
+.sp-map-wrap {
+  position: relative;
+  height: 480px;
+  margin-block-start: 12px;
+  margin-inline: -20px;
+  overflow: hidden;
+}
+
+.sp-map-wrap .svc-leaflet {
+  position: absolute;
+  inset: 0;
+  background: var(--gray-100);
+}
+
+.sp-map-carousel {
+  position: absolute;
+  inset-block-end: 16px;
+  inset-inline: 0;
+  z-index: 500;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-inline: 16px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.sp-map-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.sp-map-card {
+  flex: none;
+  width: min(280px, 82vw);
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+  padding: 10px;
+  scroll-snap-align: center;
+  cursor: pointer;
+}
+
+.sp-map-card.on {
+  outline: 2px solid var(--navy);
+}
+
+.sp-map-card img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.sp-map-card strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.sp-map-card .verified {
+  display: grid;
+  color: var(--sky);
+}
+
+.sp-map-card .verified svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sp-map-actions {
+  display: flex;
+  gap: 8px;
+  margin-block-start: 6px;
+}
+
+.sp-map-actions a {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+}
+
+.sp-map-actions a:last-child {
+  background: var(--green);
+}
+
+.sp-map-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sp-dock {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 40;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 -8px 24px rgba(11, 37, 69, 0.06);
+}
+
+.sp-dock .btn {
+  width: min(390px, 100%);
+}
+
+.sp-skip {
+  font-weight: 700;
+}

@@ -1,0 +1,228 @@
+.vendor-login {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1fr);
+  min-height: 100vh;
+  width: 100%;
+  background: var(--page);
+}
+
+.vendor-login-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 28px;
+  padding: 64px;
+  background:
+    radial-gradient(ellipse at 20% 20%, rgba(142, 202, 230, 0.22), transparent 55%),
+    var(--navy);
+  color: var(--white);
+}
+
+.vendor-login-brand .petze-logo {
+  align-items: flex-start;
+}
+
+.vendor-login-brand .petze-logo-mark {
+  box-shadow: none;
+}
+
+.vendor-login-brand .petze-logo-word {
+  color: var(--white);
+  font-size: 36px;
+}
+
+.vendor-login-brand p {
+  margin: 0;
+  max-width: 360px;
+  font: 500 22px/1.4 var(--font);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.vendor-login-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+}
+
+.vendor-login-lang {
+  position: absolute;
+  top: 20px;
+  inset-inline-end: 20px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+}
+
+.vendor-login-lang button {
+  border: 0;
+  background: transparent;
+  min-width: 40px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  font: 700 12px/1 var(--font);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vendor-login-lang button.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.vendor-login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vendor-login-modes {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-block-end: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  align-self: center;
+}
+
+.vendor-login-panel {
+  flex-direction: column;
+}
+
+.vendor-login-modes button {
+  border: 0;
+  background: transparent;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  font: 700 12px/1 var(--font);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vendor-login-modes button.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.vendor-login-form {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vendor-login-form header h1 {
+  margin: 0 0 6px;
+}
+
+.vendor-login-form header .muted {
+  margin: 0;
+}
+
+.vendor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vendor-field span {
+  font: 600 13px/1.3 var(--font);
+  color: var(--text);
+}
+
+.vendor-field input {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  font: var(--body);
+  color: var(--text);
+  outline: none;
+}
+
+.vendor-field input:focus {
+  border-color: var(--sky);
+  box-shadow: 0 0 0 3px var(--sky-soft);
+}
+
+.vendor-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 13px/1.3 var(--font);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vendor-remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--navy);
+}
+
+.vendor-login-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--red-soft);
+  color: var(--red);
+  font: 600 13px/1.3 var(--font);
+}
+
+.vendor-login-submit {
+  width: 100%;
+  height: 48px;
+  margin-block-start: 4px;
+}
+
+.vendor-login-apply {
+  margin: 8px 0 0;
+  text-align: center;
+  font: 500 13px/1.4 var(--font);
+  color: var(--text-muted);
+}
+
+.vendor-login-apply a {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.vendor-login-apply a:hover {
+  color: var(--sky);
+}
+
+@media (max-width: 900px) {
+  .vendor-login {
+    grid-template-columns: 1fr;
+  }
+
+  .vendor-login-brand {
+    padding: 40px 28px 32px;
+    min-height: auto;
+  }
+
+  .vendor-login-brand .petze-logo-word {
+    font-size: 28px;
+  }
+
+  .vendor-login-brand p {
+    font-size: 18px;
+    max-width: none;
+  }
+
+  .vendor-login-panel {
+    padding: 28px 20px 40px;
+    align-items: flex-start;
+  }
+}

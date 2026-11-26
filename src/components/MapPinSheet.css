@@ -1,0 +1,21 @@
+.map-pin-sheet .sheet-body {
+  gap: 12px;
+}
+
+.map-pin-canvas {
+  width: 100%;
+  height: 260px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--gray-100);
+}
+
+.map-pin-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.map-pin-confirm {
+  width: 100%;
+}

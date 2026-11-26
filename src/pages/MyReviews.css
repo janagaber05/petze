@@ -1,0 +1,139 @@
+.mr-page {
+  position: relative;
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.mr-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.mr-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.mr-spacer {
+  width: 40px;
+}
+
+.mr-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.mr-list {
+  margin-block-start: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.mr-card {
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.mr-head {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  gap: 10px;
+  align-items: start;
+}
+
+.mr-head img {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+.mr-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.mr-verified {
+  display: inline-grid;
+  color: var(--sky);
+}
+
+.mr-verified svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mr-stars {
+  display: inline-flex;
+  gap: 2px;
+  margin-block-start: 4px;
+  color: var(--gray-200);
+}
+
+.mr-stars .on {
+  color: var(--orange);
+}
+
+.mr-stars svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mr-card > p {
+  margin: 0;
+  font: var(--body);
+  color: var(--text);
+}
+
+.mr-photos {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.mr-photos img {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  flex: none;
+}
+
+.mr-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mr-delete {
+  color: var(--red);
+}
+
+.mr-delete svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mr-empty {
+  margin-block-start: 24px;
+  padding: 28px 16px;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.mr-delete-copy {
+  margin: 0 0 16px;
+}

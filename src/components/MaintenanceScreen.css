@@ -1,0 +1,26 @@
+.maintenance {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 24px;
+  background: var(--page);
+  text-align: center;
+}
+
+.maintenance h1 {
+  margin: 12px 0 0;
+  font: var(--h1);
+  color: var(--navy);
+}
+
+.maintenance p {
+  margin: 0;
+  max-width: 320px;
+  font: var(--body);
+  color: var(--text-muted);
+}

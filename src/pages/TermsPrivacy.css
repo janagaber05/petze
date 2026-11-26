@@ -1,0 +1,56 @@
+.tp-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.tp-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.tp-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.tp-spacer {
+  width: 40px;
+}
+
+.tp-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.tp-tabs {
+  margin-block-start: 16px;
+}
+
+.tp-updated {
+  margin: 14px 0 8px;
+}
+
+.tp-sections {
+  display: grid;
+  gap: 16px;
+}
+
+.tp-block h2 {
+  margin: 0 0 8px;
+  font: 700 15px/1.3 var(--font);
+  color: var(--navy);
+}
+
+.tp-block p {
+  margin: 0;
+  font: var(--body);
+  color: var(--text);
+}

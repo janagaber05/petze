@@ -1,0 +1,24 @@
+.cust-restrict {
+  padding: 20px 18px;
+  margin-block: 12px;
+}
+
+.cust-restrict h2 {
+  margin: 0 0 8px;
+  font: 700 18px/1.2 var(--font);
+  color: var(--navy);
+}
+
+.cust-restrict p {
+  margin: 0 0 6px;
+  font: var(--body);
+  color: var(--text);
+}
+
+.cust-restrict.suspended {
+  border-inline-start: 4px solid var(--orange);
+}
+
+.cust-restrict.banned {
+  border-inline-start: 4px solid #b91c1c;
+}

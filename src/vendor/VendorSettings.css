@@ -1,0 +1,264 @@
+.vs-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block-end: 88px;
+}
+
+.vs-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  width: fit-content;
+}
+
+.vs-tabs button {
+  border: 0;
+  background: transparent;
+  padding: 10px 14px;
+  border-radius: var(--radius-pill);
+  font: 700 12px/1 var(--font);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vs-tabs button.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.vs-section {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vs-section h3 {
+  margin: 0;
+}
+
+.vs-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vs-section-head .btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vs-media {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.vs-fields-2,
+.vs-fields-3 {
+  display: grid;
+  gap: 12px;
+}
+
+.vs-fields-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vs-fields-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.vs-fields-2 .full,
+.vs-fields-3 .full {
+  grid-column: 1 / -1;
+}
+
+.vs-section label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 600 12px/1.3 var(--font);
+}
+
+.vs-label {
+  font: 600 12px/1.3 var(--font);
+}
+
+.vs-section input,
+.vs-section select,
+.vs-section textarea {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  font: var(--body);
+  background: var(--white);
+}
+
+.vs-section textarea {
+  height: auto;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.vs-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  font: 600 13px/1.3 var(--font) !important;
+}
+
+.vs-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--navy);
+}
+
+.vs-hours {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vs-hours li {
+  display: grid;
+  grid-template-columns: 90px auto 110px 16px 110px;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .vs-media,
+  .vs-fields-2,
+  .vs-fields-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .vs-hours li {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      'day closed'
+      'open dash'
+      'close .';
+  }
+
+  .vs-hours li > strong {
+    grid-area: day;
+  }
+
+  .vs-hours li > .vs-check {
+    grid-area: closed;
+    justify-self: end;
+  }
+
+  .vs-hours li > input[type='time']:first-of-type {
+    grid-area: open;
+  }
+
+  .vs-hours li > span {
+    grid-area: dash;
+    justify-self: center;
+  }
+
+  .vs-hours li > input[type='time']:last-of-type {
+    grid-area: close;
+  }
+}
+
+@media (max-width: 560px) {
+  .vs-tabs {
+    width: 100%;
+  }
+
+  .vs-tabs button {
+    flex: 1 1 auto;
+  }
+}
+
+.vs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vs-chip {
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  border-radius: var(--radius-pill);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.vs-chip.on {
+  background: var(--navy);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.vs-team {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vs-team li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--gray-100);
+}
+
+.vs-team li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vs-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 0;
+  background: linear-gradient(to top, var(--page) 65%, transparent);
+}
+
+.vs-section .vod-map-wrap {
+  height: 160px;
+}
+
+.vm-modal-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 600 12px/1.3 var(--font);
+}
+
+.vm-modal-card input,
+.vm-modal-card select {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  font: var(--body);
+}

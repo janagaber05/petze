@@ -1,0 +1,343 @@
+.vm-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vm-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.vm-header .btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.vm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 10px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+}
+
+.vm-search svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.vm-search input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: var(--body);
+}
+
+.vm-filter select,
+.vm-bulk-cat select {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  font: 600 13px/1 var(--font);
+  color: var(--text);
+}
+
+.vm-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.vm-cats > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  border-radius: var(--radius-pill);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.vm-cats > button.on {
+  background: var(--navy);
+  color: var(--white);
+  border-color: transparent;
+  cursor: pointer;
+}
+
+.vm-cats > button em {
+  font-style: normal;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--gray-100);
+  color: var(--navy);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 10px/1 var(--font);
+}
+
+.vm-cats > button.on em {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--white);
+}
+
+.vm-add-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px dashed var(--gray-200);
+  background: transparent;
+  border-radius: var(--radius-pill);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.vm-add-cat-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vm-add-cat {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.vm-add-cat input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--gray-200);
+  font: var(--body);
+}
+
+.vm-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.vm-table-wrap {
+  overflow: auto;
+  padding: 4px;
+}
+
+.vm-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.vm-table th,
+.vm-table td {
+  padding: 12px 14px;
+  text-align: start;
+  border-block-end: 1px solid var(--gray-200);
+  vertical-align: middle;
+  font: 500 13px/1.3 var(--font);
+}
+
+.vm-table th {
+  font: 700 11px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.vm-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+  width: 100%;
+}
+
+.vm-product-cell .pharm-thumb {
+  width: 44px;
+  height: 44px;
+}
+
+.vm-product-cell img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.vm-product-cell span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.vm-product-cell strong {
+  font: 700 13px/1.3 var(--font);
+}
+
+.vm-product-cell em {
+  font-style: normal;
+  font: var(--caption);
+}
+
+.vm-badge {
+  display: inline-flex;
+  margin-block-start: 4px;
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--sky-soft);
+  color: var(--navy);
+  font: 700 10px/1 var(--font);
+}
+
+.vm-badge.draft {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.vm-old {
+  display: block;
+  font-size: 12px;
+}
+
+.vm-stock {
+  font: 700 12px/1.2 var(--font);
+  color: var(--green);
+}
+
+.vm-stock.low {
+  color: var(--orange);
+}
+
+.vm-stock.off {
+  color: var(--text-muted);
+}
+
+.vm-switch {
+  width: 44px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gray-200);
+  padding: 3px;
+  cursor: pointer;
+  position: relative;
+}
+
+.vm-switch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: transform 0.15s ease;
+}
+
+.vm-switch.on {
+  background: var(--green);
+}
+
+.vm-switch.on span {
+  transform: translateX(18px);
+}
+
+[dir='rtl'] .vm-switch.on span {
+  transform: translateX(-18px);
+}
+
+.vm-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.vm-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--navy);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.vm-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vm-icon-btn.danger {
+  color: var(--red);
+}
+
+.vm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 37, 69, 0.35);
+  padding: 24px;
+}
+
+.vm-modal-card {
+  width: min(400px, 100%);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vm-modal-card h3 {
+  margin: 0;
+}
+
+.vm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}

@@ -1,0 +1,173 @@
+.ep-page {
+  position: relative;
+  min-height: 100svh;
+  padding: 14px var(--space) 120px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.ep-toast {
+  position: fixed;
+  z-index: 90;
+  inset-inline: 20px;
+  inset-block-start: calc(16px + env(safe-area-inset-top, 0px));
+  width: min(350px, calc(100% - 40px));
+  margin-inline: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--green-soft);
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: var(--shadow-medium);
+}
+
+.ep-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.ep-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.ep-spacer {
+  width: 40px;
+}
+
+.ep-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.ep-avatar-block {
+  margin-block-start: 28px;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.ep-avatar {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.ep-avatar img {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  box-shadow: var(--shadow-medium);
+}
+
+.ep-avatar-btn {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.ep-avatar-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ep-form {
+  margin-block-start: 28px;
+  display: grid;
+  gap: 14px;
+}
+
+.ep-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ep-field {
+  display: grid;
+  gap: 8px;
+}
+
+.ep-field input,
+.ep-field select {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--white);
+  font: var(--body);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.ep-field select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) calc(50% - 3px),
+    calc(100% - 12px) calc(50% - 3px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-inline-end: 36px;
+}
+
+:root[dir='rtl'] .ep-field select {
+  background-position:
+    18px calc(50% - 3px),
+    12px calc(50% - 3px);
+  padding-inline-end: 14px;
+  padding-inline-start: 36px;
+}
+
+.ep-phone-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.ep-phone-row input {
+  color: var(--text-muted);
+  background: var(--gray-100);
+}
+
+.ep-bar {
+  position: fixed;
+  z-index: 40;
+  inset-inline: 0;
+  inset-block-end: 0;
+  width: min(420px, 100%);
+  margin-inline: auto;
+  padding: 12px var(--space) calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--white);
+  box-shadow: 0 -8px 24px rgba(11, 37, 69, 0.08);
+}
+
+.ep-save {
+  width: 100%;
+}
+
+.ep-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

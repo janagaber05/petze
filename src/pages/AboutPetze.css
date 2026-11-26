@@ -1,0 +1,78 @@
+.about-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.about-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.about-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.about-spacer {
+  width: 40px;
+}
+
+.about-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.about-hero {
+  margin-block-start: 18px;
+  padding: 24px 16px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.about-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--navy);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  font: 800 28px/1 var(--font);
+  margin-block-end: 8px;
+}
+
+.about-hero strong {
+  font-size: 20px;
+  color: var(--navy);
+}
+
+.about-mission {
+  margin: 8px 0 0;
+  max-width: 280px;
+  font: var(--body);
+  color: var(--text);
+}
+
+.about-list {
+  margin-block-start: 14px;
+}
+
+.about-list .list-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}

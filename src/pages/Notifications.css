@@ -1,0 +1,493 @@
+.notif-page {
+  min-height: 100svh;
+  max-width: 390px;
+  margin-inline: auto;
+  padding: 14px 20px 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 220px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.notif-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.notif-top h1 {
+  margin: 0;
+  font: var(--h1);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notif-top-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+}
+
+.notif-mark-all {
+  padding-inline: 10px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.notif-mark-all:disabled {
+  opacity: 0.45;
+}
+
+[dir='rtl'] .notif-top .glass-btn svg {
+  transform: scaleX(-1);
+}
+
+.notif-push {
+  margin-block-start: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--sky-soft);
+  box-shadow: none;
+}
+
+.notif-push strong {
+  display: block;
+  font: 600 13px/1.35 var(--font);
+  color: var(--navy);
+}
+
+.notif-filters {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-block: 14px 12px;
+  margin-inline: -20px;
+  padding-block: 4px 8px;
+  padding-inline: 20px;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, rgba(234, 246, 253, 0.92) 70%, transparent);
+  scrollbar-width: none;
+}
+
+.notif-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.notif-filters .chip {
+  flex: none;
+  border: 0;
+  background: var(--white);
+  color: var(--text-muted);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.notif-filters .chip.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.notif-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: 4px;
+  padding-inline: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--red);
+  color: var(--white);
+  font: 700 10px/1 var(--font);
+}
+
+.notif-filters .chip.on .notif-filter-count {
+  background: var(--white);
+  color: var(--navy);
+}
+
+.notif-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin-inline: -20px;
+  padding-inline: 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.notif-refresh {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.notif-refresh.show {
+  opacity: 1;
+}
+
+.notif-urgent-block {
+  display: grid;
+  gap: 10px;
+  margin-block-end: 16px;
+}
+
+.notif-urgent-block .notif-shell {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+
+.notif-urgent-block .notif-shell .notif-row,
+.notif-urgent-block .notif-shell.unread .notif-row {
+  background: var(--red-soft);
+}
+
+.notif-group {
+  margin-block-end: 18px;
+}
+
+.notif-group-label {
+  margin: 0 0 8px;
+  font: 700 13px/1.2 var(--font);
+  color: var(--text-muted);
+}
+
+.notif-list {
+  overflow: hidden;
+  padding: 0;
+}
+
+.notif-shell {
+  position: relative;
+  overflow: hidden;
+  background: var(--white);
+}
+
+.notif-shell + .notif-shell {
+  border-block-start: 1px solid var(--gray-100);
+}
+
+.notif-shell.unread .notif-row {
+  background: var(--sky-soft);
+}
+
+.notif-underlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+}
+
+.notif-underlay-mark,
+.notif-underlay-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 72px;
+  padding-inline: 10px;
+  font: 700 11px/1 var(--font);
+  color: var(--white);
+}
+
+.notif-underlay-mark {
+  justify-content: flex-start;
+  background: var(--navy);
+}
+
+.notif-underlay-delete {
+  justify-content: flex-end;
+  background: var(--red);
+}
+
+.notif-underlay-mark svg,
+.notif-underlay-delete svg {
+  width: 16px;
+  height: 16px;
+}
+
+.notif-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--white);
+  touch-action: pan-y;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.notif-media {
+  width: 48px;
+  height: 48px;
+}
+
+.notif-type {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+  background: var(--gray-100);
+}
+
+.notif-type svg {
+  width: 22px;
+  height: 22px;
+}
+
+.notif-type-navy {
+  background: var(--gray-100);
+  color: var(--navy);
+}
+
+.notif-type-green {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.notif-type-red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.notif-type-sky {
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.notif-type-amber {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.notif-photo-wrap {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.notif-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  display: block;
+  background: var(--gray-100);
+}
+
+.notif-badge {
+  position: absolute;
+  inset-block-end: -2px;
+  inset-inline-end: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px var(--white);
+}
+
+.notif-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+.notif-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.notif-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.notif-title-row strong {
+  flex: 1;
+  min-width: 0;
+  font: 400 14px/1.3 var(--font);
+  color: var(--navy);
+}
+
+.notif-title-row strong.unread-title {
+  font-weight: 600;
+}
+
+.notif-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-block-start: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+}
+
+.notif-body {
+  margin: 0;
+  font: var(--body);
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notif-time {
+  display: block;
+}
+
+.notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 6px;
+}
+
+.notif-stars {
+  display: flex;
+  gap: 4px;
+  margin-block-start: 6px;
+}
+
+.notif-star {
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  color: var(--gray-200);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.notif-star:hover,
+.notif-star:focus-visible {
+  color: var(--orange);
+}
+
+.notif-star svg {
+  width: 22px;
+  height: 22px;
+}
+
+.notif-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 16px;
+  text-align: center;
+}
+
+.notif-empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  background: var(--sky-soft);
+  color: var(--sky);
+  margin-block-end: 4px;
+}
+
+.notif-empty-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.notif-empty h2 {
+  margin: 0;
+  font: 700 16px/1.35 var(--font);
+}
+
+.notif-skel {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.notif-skel + .notif-skel {
+  border-block-start: 1px solid var(--gray-100);
+}
+
+.notif-skel-media {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+}
+
+.notif-skel-copy {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding-block-start: 4px;
+}
+
+.notif-skel-line {
+  height: 12px;
+  width: 88%;
+}
+
+.notif-skel-line.short {
+  width: 64%;
+}
+
+.notif-skel-line.tiny {
+  width: 28%;
+  height: 10px;
+}
+
+.notif-sheet-actions {
+  display: grid;
+  gap: 4px;
+}
+
+.sheet-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 14px 4px;
+  border-radius: var(--radius-md);
+  color: var(--navy);
+  font: 600 15px/1.2 var(--font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.sheet-action svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.sheet-action.danger {
+  color: var(--red);
+}
+
+.sheet-action:hover,
+.sheet-action:focus-visible {
+  background: var(--gray-100);
+}

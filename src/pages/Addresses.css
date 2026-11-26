@@ -1,0 +1,130 @@
+.addr-page {
+  position: relative;
+  min-height: 100svh;
+  padding: 14px var(--space) 120px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.addr-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.addr-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.addr-spacer {
+  width: 40px;
+}
+
+.addr-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.addr-list {
+  margin-block-start: 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.addr-card {
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.addr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.addr-card-head > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.addr-card-head strong {
+  font-size: 15px;
+  color: var(--navy);
+}
+
+.addr-card p {
+  margin: 0;
+  font: var(--body);
+  color: var(--text);
+}
+
+.addr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 4px;
+  flex-wrap: wrap;
+}
+
+.addr-actions .btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.addr-default-note {
+  flex: 1;
+}
+
+.addr-delete {
+  margin-inline-start: auto;
+  color: var(--red);
+}
+
+.addr-empty {
+  margin-block-start: 24px;
+  padding: 20px;
+  text-align: center;
+  display: grid;
+  gap: 6px;
+}
+
+.addr-bar {
+  position: fixed;
+  z-index: 40;
+  inset-inline: 0;
+  inset-block-end: 0;
+  width: min(420px, 100%);
+  margin-inline: auto;
+  padding: 12px var(--space) calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--white);
+  box-shadow: 0 -8px 24px rgba(11, 37, 69, 0.08);
+}
+
+.addr-add {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.addr-add svg {
+  width: 18px;
+  height: 18px;
+}
+
+.addr-delete-copy {
+  margin: 0 0 16px;
+  text-align: start;
+}

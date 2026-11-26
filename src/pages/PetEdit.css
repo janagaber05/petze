@@ -1,0 +1,117 @@
+.pet-edit {
+  min-height: 100svh;
+  padding: 16px 20px 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 180px);
+}
+
+.pet-edit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 22px;
+}
+
+.pet-edit-top h1 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pet-edit-spacer {
+  width: 40px;
+}
+
+[dir='rtl'] .pet-edit-top .icon-button svg {
+  transform: scaleX(-1);
+}
+
+.pet-edit-form {
+  display: grid;
+  gap: 14px;
+}
+
+.pet-edit-photo {
+  justify-self: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  color: var(--sky);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pet-edit-photo img {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  box-shadow: var(--shadow-soft);
+}
+
+.pet-edit-photo > svg {
+  width: 96px;
+  height: 96px;
+  padding: 34px;
+  border-radius: var(--radius-pill);
+  background: var(--sky-soft);
+  color: var(--sky);
+  box-sizing: border-box;
+}
+
+.pet-field {
+  display: grid;
+  gap: 8px;
+}
+
+.pet-field input,
+.pet-field textarea {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--white);
+  font: var(--body);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  resize: vertical;
+}
+
+.pet-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.seg-row {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--gray-100);
+}
+
+.seg-row button {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.seg-row button.on {
+  background: var(--navy);
+  color: var(--white);
+  box-shadow: var(--shadow-soft);
+}
+
+.pet-edit-save {
+  margin-block-start: 8px;
+  width: 100%;
+}

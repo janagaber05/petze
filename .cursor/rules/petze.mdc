@@ -1,0 +1,25 @@
+---
+description: Petze core rules
+alwaysApply: true
+---
+
+# Petze
+Pet-care super-app for Egypt (Cairo/Giza first). Mobile UI. React + Vite, plain CSS.
+
+## Style
+- Trustworthy, professional, modern. Not playful or cartoonish.
+- Smooth, rounded corners. Soft, subtle shadows.
+- Colors: deep navy, light sky-blue, white. Red only for SOS.
+- Use the CSS variables in src/styles/tokens.css and shared styles in src/styles/ui.css. Never hardcode colors, fonts, spacing, or radius.
+- Icons come from src/components/Icons.jsx. Reuse existing components before creating new ones.
+
+## Layout
+- Floating detached pill bottom nav with raised center SOS button. Don't change it.
+- Support Arabic (RTL) and English (LTR) via src/context/LocaleContext.jsx. Use logical start/end, not left/right.
+- Show the verified badge wherever a vet, store, seller, or provider appears.
+
+## Code
+- One page per file in src/pages (Page.jsx + Page.css). Mock data lives in src/data.
+- Keep files small; split big components.
+- Only edit the files the task needs. Don't refactor unrelated code.
+- Keep answers short. No long explanations unless asked.

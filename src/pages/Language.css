@@ -1,0 +1,96 @@
+.lang-set-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.lang-set-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-set-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.lang-set-spacer {
+  width: 40px;
+}
+
+.lang-set-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.lang-set-lead {
+  margin: 18px 0 16px;
+}
+
+.lang-set-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.lang-set-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-soft);
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lang-set-card.on {
+  border-color: var(--navy);
+  box-shadow: var(--shadow-medium);
+}
+
+.lang-set-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.lang-set-copy strong {
+  font-size: 18px;
+  color: var(--navy);
+}
+
+.lang-set-copy span {
+  font: var(--caption);
+  color: var(--text-muted);
+}
+
+.lang-set-check {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--gray-100);
+  color: transparent;
+  display: grid;
+  place-items: center;
+}
+
+.lang-set-card.on .lang-set-check {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.lang-set-check svg {
+  width: 14px;
+  height: 14px;
+}

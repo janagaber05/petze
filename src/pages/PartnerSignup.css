@@ -1,0 +1,223 @@
+.ps-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.ps-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.ps-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.ps-spacer {
+  width: 40px;
+}
+
+.ps-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.ps-section {
+  margin-block-start: 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.ps-section h2 {
+  margin: 0;
+  font: var(--h2);
+  color: var(--navy);
+}
+
+.ps-types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ps-type-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-height: 112px;
+  padding: 16px 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--navy);
+  font: 700 13px/1.25 var(--font);
+  text-align: center;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.ps-type-card.on {
+  border-color: var(--sky);
+  background: var(--sky-soft);
+  box-shadow: 0 0 0 1px var(--sky);
+}
+
+.ps-type-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--sky-soft);
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+}
+
+.ps-type-card.on .ps-type-icon {
+  background: var(--white);
+}
+
+.ps-type-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ps-field {
+  display: grid;
+  gap: 8px;
+}
+
+.ps-field input,
+.ps-field select {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--white);
+  font: var(--body);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.ps-field select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) calc(50% - 3px),
+    calc(100% - 12px) calc(50% - 3px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-inline-end: 36px;
+}
+
+:root[dir='rtl'] .ps-field select {
+  background-position:
+    18px calc(50% - 3px),
+    12px calc(50% - 3px);
+  padding-inline-end: 14px;
+  padding-inline-start: 36px;
+}
+
+.ps-upload {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 96px;
+  border: 1.5px dashed var(--gray-200);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  color: var(--text-muted);
+  font: 700 12px/1.2 var(--font);
+  cursor: pointer;
+}
+
+.ps-upload svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ps-license {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+}
+
+.ps-license-check {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--green-soft);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+}
+
+.ps-license-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ps-license strong {
+  display: block;
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.ps-error {
+  margin: 0;
+  color: var(--red);
+  font: 700 12px/1.3 var(--font);
+}
+
+.ps-continue {
+  width: 100%;
+  margin-block-start: 4px;
+}
+
+.ps-success {
+  margin-block-start: 28px;
+  padding: 28px 18px;
+  text-align: center;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.ps-badge-art {
+  width: 88px;
+  height: 88px;
+  border-radius: var(--radius-pill);
+  background: var(--sky-soft);
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-medium);
+}
+
+.ps-badge-art svg {
+  width: 48px;
+  height: 48px;
+}
+
+.ps-success h2 {
+  margin: 0;
+  font: 700 18px/1.3 var(--font);
+  color: var(--navy);
+  max-width: 280px;
+}
+
+.ps-success .btn {
+  width: 100%;
+  margin-block-start: 8px;
+}

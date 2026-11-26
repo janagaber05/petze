@@ -1,0 +1,195 @@
+.af-page {
+  position: relative;
+  min-height: 100svh;
+  padding: 14px var(--space) 120px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.af-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.af-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.af-spacer {
+  width: 40px;
+}
+
+.af-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.af-map {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 160px;
+  margin-block-start: 18px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.af-map-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.85);
+}
+
+.af-map-pin {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--navy);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-medium);
+}
+
+.af-map-pin svg {
+  width: 18px;
+  height: 18px;
+}
+
+.af-map-pill {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  font: 700 12px/1 var(--font);
+  display: inline-flex;
+  align-items: center;
+  box-shadow: var(--shadow-soft);
+  white-space: nowrap;
+}
+
+.af-form {
+  margin-block-start: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.af-field {
+  display: grid;
+  gap: 8px;
+}
+
+.af-field input,
+.af-field select {
+  width: 100%;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--white);
+  font: var(--body);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.af-field select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) calc(50% - 3px),
+    calc(100% - 12px) calc(50% - 3px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-inline-end: 36px;
+}
+
+:root[dir='rtl'] .af-field select {
+  background-position:
+    18px calc(50% - 3px),
+    12px calc(50% - 3px);
+  padding-inline-end: 14px;
+  padding-inline-start: 36px;
+}
+
+.af-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.af-chip-row .chip {
+  border: 0;
+  background: var(--white);
+  color: var(--text-muted);
+  padding: 8px 12px;
+  font: 700 12px/1 var(--font);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.af-chip-row .chip.on {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.af-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.af-toggle-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+}
+
+.af-toggle-row strong {
+  display: block;
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.af-error {
+  margin: 0;
+  color: var(--red);
+  font: 700 12px/1.3 var(--font);
+}
+
+.af-bar {
+  position: fixed;
+  z-index: 40;
+  inset-inline: 0;
+  inset-block-end: 0;
+  width: min(420px, 100%);
+  margin-inline: auto;
+  padding: 12px var(--space) calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--white);
+  box-shadow: 0 -8px 24px rgba(11, 37, 69, 0.08);
+}
+
+.af-save {
+  width: 100%;
+}

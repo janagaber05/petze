@@ -1,0 +1,105 @@
+.set-page {
+  min-height: 100svh;
+  padding: 14px var(--space) 40px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.set-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+  margin-block-end: 18px;
+}
+
+.set-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.set-spacer {
+  width: 40px;
+}
+
+.set-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.set-group {
+  margin-block-end: 18px;
+}
+
+.set-group h2 {
+  margin: 0 0 8px;
+  font: 700 12px/1.3 var(--font);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.set-privacy-row {
+  align-items: center;
+  gap: 12px;
+}
+
+.set-privacy-row .list-label {
+  display: block;
+}
+
+.set-privacy-row .caption {
+  margin-block-start: 4px;
+}
+
+.set-blocked {
+  padding: 12px 14px 14px;
+  border-block-start: 1px solid var(--gray-100);
+}
+
+.set-blocked .label {
+  margin-block-end: 10px;
+}
+
+.set-blocked-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-blocked-row img {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+.set-blocked-row strong {
+  display: block;
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.set-danger-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--navy);
+  cursor: pointer;
+  text-align: start;
+}
+
+.set-danger-btn.delete,
+.set-danger-btn.delete .list-label,
+.set-danger-btn.delete .list-icon {
+  color: var(--red);
+}
+
+.set-sheet-copy {
+  margin: 0 0 16px;
+}

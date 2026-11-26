@@ -1,0 +1,102 @@
+.mlf-page {
+  position: relative;
+  min-height: 100svh;
+  padding: 14px var(--space) 120px;
+  text-align: start;
+  background: linear-gradient(180deg, var(--sky-soft) 0%, var(--page) 160px);
+}
+
+.mlf-top {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.mlf-top h1 {
+  margin: 0;
+  text-align: center;
+  font: 700 16px/1.25 var(--font);
+  color: var(--navy);
+}
+
+.mlf-spacer {
+  width: 40px;
+}
+
+.mlf-top .glass-btn {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  color: var(--navy);
+  box-shadow: var(--shadow-soft);
+}
+
+.mlf-tabs {
+  margin-block-start: 16px;
+}
+
+.mlf-list {
+  margin-block-start: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.mlf-list .lf-card {
+  position: relative;
+}
+
+.mlf-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.mlf-delete {
+  color: var(--red);
+}
+
+.mlf-delete svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mlf-empty {
+  margin-block-start: 24px;
+  padding: 28px 16px;
+  text-align: center;
+  display: grid;
+  gap: 8px;
+}
+
+.mlf-bar {
+  position: fixed;
+  z-index: 40;
+  inset-inline: 0;
+  inset-block-end: 0;
+  width: min(420px, 100%);
+  margin-inline: auto;
+  padding: 12px var(--space) calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--white);
+  box-shadow: 0 -8px 24px rgba(11, 37, 69, 0.08);
+}
+
+.mlf-add {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.mlf-add svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mlf-delete-copy {
+  margin: 0 0 16px;
+}

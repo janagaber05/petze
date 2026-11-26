@@ -1,0 +1,48 @@
+:root {
+  --navy: #0b2545;
+  --sky: #8ecae6;
+  --sky-soft: #eaf6fd;
+  --white: #ffffff;
+  --page: #f8fafc;
+  --gray-100: #f1f5f9;
+  --gray-200: #e2e8f0;
+  --text: #0b2545;
+  --text-muted: #64748b;
+  --green: #10b981;
+  --green-soft: #d1fae5;
+  --red: #ef4444;
+  --red-soft: #fee2e2;
+  --orange: #f59e0b;
+  --orange-soft: #fef3c7;
+
+  /* Legacy aliases — map old indigo blue to navy/sky */
+  --blue: var(--navy);
+  --blue-soft: var(--sky-soft);
+
+  --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-ar: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --h1: 700 24px/1.2 var(--font);
+  --h2: 600 18px/1.25 var(--font);
+  --body: 400 14px/1.45 var(--font);
+  --caption: 500 12px/1.35 var(--font);
+  --label: 700 10px/1.2 var(--font);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-soft: 0 4px 12px rgba(11, 37, 69, 0.05);
+  --shadow-medium: 0 8px 24px rgba(11, 37, 69, 0.08);
+
+  --space: 16px;
+}
+
+[dir='rtl'] {
+  --font: var(--font-ar);
+  --h1: 700 24px/1.35 var(--font-ar);
+  --h2: 600 18px/1.4 var(--font-ar);
+  --body: 400 14px/1.55 var(--font-ar);
+  --caption: 500 12px/1.45 var(--font-ar);
+  --label: 700 10px/1.35 var(--font-ar);
+}

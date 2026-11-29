@@ -52,7 +52,7 @@ create or replace function public.admin_set_role(
 returns public.profiles
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -485,7 +485,7 @@ create or replace function public.after_message_insert()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   update public.conversations
@@ -551,7 +551,7 @@ create or replace function public.recompute_target_rating(
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_avg numeric(3, 2);
@@ -602,7 +602,7 @@ create or replace function public.reviews_refresh_ratings()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if tg_op = 'DELETE' then
@@ -781,7 +781,7 @@ create or replace function public.decide_verification(
 returns public.verification_applications
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -967,7 +967,7 @@ create or replace function public.ensure_wallet(p_profile_id uuid)
 returns public.wallets
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_row public.wallets%rowtype;
@@ -997,7 +997,7 @@ create or replace function public.apply_wallet_delta(
 returns public.wallet_transactions
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_wallet public.wallets%rowtype;
@@ -1040,7 +1040,7 @@ create or replace function public.profiles_ensure_wallet()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   perform public.ensure_wallet(new.id);
@@ -1348,7 +1348,7 @@ create or replace function public.write_audit_log(
 returns public.audit_log
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1416,7 +1416,7 @@ create or replace function public.create_review(
 returns public.reviews
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1495,7 +1495,7 @@ create or replace function public.request_refund(
 returns public.refunds
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1581,7 +1581,7 @@ create or replace function public.process_refund(
 returns public.refunds
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1699,7 +1699,7 @@ returns numeric
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_override numeric;
@@ -1735,7 +1735,7 @@ create or replace function public.request_payout(
 returns public.payouts
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1861,7 +1861,7 @@ create or replace function public.decide_payout(
 returns public.payouts
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1945,7 +1945,7 @@ create or replace function public.start_conversation(
 returns public.conversations
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -2094,7 +2094,7 @@ create or replace function public.send_message(
 returns public.messages
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();

@@ -198,7 +198,7 @@ create or replace function public.stores_insert_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   insert into public.store_members (store_id, profile_id, member_role)
@@ -220,7 +220,7 @@ create or replace function public.stores_sync_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if new.owner_id is distinct from old.owner_id then
@@ -247,7 +247,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -911,7 +911,7 @@ create or replace function public.restore_order_stock(p_order_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   r record;
@@ -950,7 +950,7 @@ create or replace function public.place_order(
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1434,7 +1434,7 @@ create or replace function public.attach_prescription(
 returns public.orders
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1538,7 +1538,7 @@ create or replace function public.transition_order_status(
 returns public.orders
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();

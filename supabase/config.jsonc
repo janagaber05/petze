@@ -77,9 +77,10 @@
     "seed": {
       // If enabled, seeds the database after migrations during a db reset.
       "enabled": true,
-      // Specifies an ordered list of seed files to load during db reset.
-      // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-      "sql_paths": ["./seed.sql"]
+      // seed_env.sql sets session GUC petze.env=local (CLI cannot put custom GUCs in
+      // db.settings; ALTER DATABASE is denied on this image). Listed only in local config.
+      // NEVER use --include-seed on db push.
+      "sql_paths": ["./seed_env.sql", "./seed.sql"]
     },
 
     "network_restrictions": {

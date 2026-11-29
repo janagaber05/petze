@@ -14,3 +14,11 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the Oxlint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+
+## Local database seed (safety)
+
+`supabase/seed.sql` is for **local** `supabase db reset` only. It aborts unless `petze.env=local`, which `supabase/seed_env.sql` sets (listed first in `db.seed.sql_paths` in `supabase/config.jsonc`). The CLI cannot put custom GUCs under `db.settings`, and `ALTER DATABASE … SET` is denied on the local image.
+
+- **NEVER** run the seed against a linked/remote project.
+- **NEVER** use `--include-seed` on `supabase db push`.
+

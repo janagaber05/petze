@@ -51,7 +51,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -561,16 +561,12 @@ begin
 end;
 $$;
 
-create trigger listing_images_require_rereview
-  after insert or update or delete on public.listing_images
-  for each row execute function public.listing_images_require_rereview();
-
 -- Atomic view counter (bypass for views_count only via GUC flag)
 create or replace function public.increment_listing_view(p_listing_id uuid)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   perform set_config('petze.allow_view_increment', '1', true);
@@ -659,6 +655,10 @@ create index listing_images_listing_id_idx
 create trigger listing_images_set_updated_at
   before update on public.listing_images
   for each row execute function public.set_updated_at();
+
+create trigger listing_images_require_rereview
+  after insert or update or delete on public.listing_images
+  for each row execute function public.listing_images_require_rereview();
 
 create table public.listing_documents (
   id uuid primary key default gen_random_uuid(),

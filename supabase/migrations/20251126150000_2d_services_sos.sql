@@ -320,7 +320,7 @@ create or replace function public.providers_insert_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   insert into public.provider_members (provider_id, profile_id, member_role)
@@ -341,7 +341,7 @@ create or replace function public.providers_sync_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if new.owner_id is distinct from old.owner_id then
@@ -368,7 +368,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -637,7 +637,7 @@ create or replace function public.sos_partners_insert_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   insert into public.sos_partner_members (partner_id, profile_id, member_role)
@@ -658,7 +658,7 @@ create or replace function public.sos_partners_sync_owner_member()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if new.owner_id is distinct from old.owner_id then
@@ -685,7 +685,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -1054,7 +1054,7 @@ returns geography
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1090,7 +1090,7 @@ returns geography
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1132,7 +1132,7 @@ returns geography
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1169,7 +1169,7 @@ returns geography
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1233,7 +1233,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   with origin as (
     select st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography as g
@@ -1295,7 +1295,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   with origin as (
     select st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography as g
@@ -1350,7 +1350,7 @@ create or replace function public.transition_stray_report(
 returns public.stray_reports
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1478,7 +1478,7 @@ create or replace function public.decide_adoption_application(
 returns public.adoption_applications
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1564,7 +1564,7 @@ create or replace function public.increment_lost_found_share(p_post_id uuid)
 returns int
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_count int;

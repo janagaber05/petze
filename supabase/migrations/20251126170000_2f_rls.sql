@@ -35,7 +35,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select exists (
     select 1
@@ -55,7 +55,7 @@ returns text
 language plpgsql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -498,7 +498,7 @@ create or replace function public.decide_verification(
 returns public.verification_applications
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -858,7 +858,7 @@ create or replace function public.upsert_broadcast(
 returns public.broadcasts
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -958,7 +958,7 @@ create or replace function public.send_broadcast(p_id uuid)
 returns public.broadcasts
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_row public.broadcasts%rowtype;
@@ -1001,7 +1001,7 @@ create or replace function public.cancel_broadcast(p_id uuid)
 returns public.broadcasts
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_row public.broadcasts%rowtype;
@@ -1050,7 +1050,7 @@ create or replace function public.update_platform_fees(
 returns public.platform_fee_settings
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -1117,7 +1117,7 @@ create or replace function public.set_store_commission(
 returns public.store_commission_overrides
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();

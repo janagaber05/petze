@@ -4,7 +4,8 @@
 -- Applied by `supabase db reset` after migrations 2a–2f. Representative subset
 -- of the mocks (not every row). All ids are deterministic via seed.seed_uuid().
 --
--- SAFETY: aborts unless petze.env=local (set by seed_env.sql via local config sql_paths).
+-- SAFETY: aborts unless petze.env=local (set by seed_env.sql via local config sql_paths)
+-- AND auth.users is empty (db reset always starts empty; a real project never is).
 -- NEVER run against a linked/remote project. NEVER use --include-seed on db push.
 --
 -- Strategy
@@ -26,12 +27,22 @@
 begin;
 
 -- Abort unless this is a local Supabase stack (petze.env set by seed_env.sql in sql_paths).
+-- Also abort if auth.users already has rows: db reset starts empty; a real project never is.
 do $$
+declare
+  v_user_count bigint;
 begin
   if current_setting('petze.env', true) is distinct from 'local' then
     raise exception
       'Refusing to run seed.sql: petze.env=% (expected local). NEVER seed a linked/remote project; never use --include-seed on db push.',
       coalesce(current_setting('petze.env', true), '<unset>');
+  end if;
+
+  select count(*) into v_user_count from auth.users;
+  if v_user_count > 0 then
+    raise exception
+      'Refusing to run seed.sql: auth.users already has % row(s). Seed is for empty local resets only.',
+      v_user_count;
   end if;
 end
 $$;

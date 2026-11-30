@@ -691,6 +691,9 @@ function PetProfile() {
                             ) : null}
                           </div>
                           <p className="caption">{visit.note}</p>
+                          {visit.verified ? (
+                            <p className="caption muted">Verified by vet — can&apos;t be edited</p>
+                          ) : null}
                         </div>
                       </div>
                     ))}

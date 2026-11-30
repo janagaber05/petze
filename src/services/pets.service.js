@@ -675,8 +675,20 @@ export async function addMedicalHistory(petIdOrSlug, input) {
   return data
 }
 
+export const VERIFIED_HISTORY_EDIT_ERROR = "Verified by vet — can't be edited"
+
 export async function updateMedicalHistory(id, patch) {
   const supabase = getSupabase()
+  const { data: existing, error: readErr } = await supabase
+    .from('pet_medical_history')
+    .select('id, is_verified')
+    .eq('id', id)
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (readErr) throw new Error(readErr.message)
+  if (!existing) throw new Error('not_found')
+  if (existing.is_verified) throw new Error(VERIFIED_HISTORY_EDIT_ERROR)
+
   const body = {}
   if (patch.type !== undefined) body.record_type = HISTORY_TYPE_DB[patch.type] || patch.type
   if (patch.date !== undefined || patch.occurredOn !== undefined) {

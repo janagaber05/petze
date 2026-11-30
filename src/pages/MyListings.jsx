@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -13,19 +14,25 @@ import {
 } from '../components/Icons.jsx'
 import {
   deleteMyListing,
+  fetchMyListings,
   filterMyListings,
   getMyListingStats,
   getMyListings,
   listingSegments,
   listingStatusMeta,
   markListingClosed,
+  myListingsQueryKey,
   subscribeMyListings,
 } from '../data/myListings.js'
 import SubHeader from '../components/SubHeader.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import './MyListings.css'
 
+const EMPTY_MY_LISTINGS = []
+
 function getSnapshot() {
-  return getMyListings()
+  const rows = getMyListings()
+  return rows.length ? rows : EMPTY_MY_LISTINGS
 }
 
 function MyListingsSkeleton() {
@@ -46,7 +53,13 @@ function MyListingsSkeleton() {
 
 function MyListings() {
   const navigate = useNavigate()
-  useSyncExternalStore(subscribeMyListings, getSnapshot, getSnapshot)
+  const live = useLiveBackend()
+  const mockListings = useSyncExternalStore(subscribeMyListings, getSnapshot, getSnapshot)
+  const listQuery = useQuery({
+    queryKey: myListingsQueryKey,
+    queryFn: () => fetchMyListings(),
+    enabled: live,
+  })
   const [segment, setSegment] = useState('live')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -55,13 +68,18 @@ function MyListings() {
   const [pull, setPull] = useState(0)
   const scrollRef = useRef(null)
   const pullRef = useRef(null)
-  const stats = getMyListingStats()
-  const list = filterMyListings(segment)
+  const allListings = live ? listQuery.data || EMPTY_MY_LISTINGS : mockListings
+  const stats = getMyListingStats(allListings)
+  const list = filterMyListings(segment, allListings)
 
   useEffect(() => {
+    if (live) {
+      setLoading(Boolean(listQuery.isLoading && !listQuery.data))
+      return undefined
+    }
     const timer = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [live, listQuery.isLoading, listQuery.data])
 
   function goBack() {
     if (window.history.length > 1) navigate(-1)
@@ -70,6 +88,10 @@ function MyListings() {
 
   function refresh() {
     setRefreshing(true)
+    if (live) {
+      listQuery.refetch().finally(() => setRefreshing(false))
+      return
+    }
     window.setTimeout(() => setRefreshing(false), 650)
   }
 
@@ -271,8 +293,10 @@ function MyListings() {
                 type="button"
                 className="sheet-action"
                 onClick={() => {
-                  markListingClosed(menuItem.id)
-                  setMenuItem(null)
+                  Promise.resolve(markListingClosed(menuItem.id)).then(() => {
+                    if (live) listQuery.refetch()
+                    setMenuItem(null)
+                  })
                 }}
               >
                 Mark as {menuItem.type === 'adopt' ? 'adopted' : 'sold'}
@@ -319,8 +343,10 @@ function MyListings() {
             type="button"
             className="btn btn-danger"
             onClick={() => {
-              deleteMyListing(deleteItem.id)
-              setDeleteItem(null)
+              Promise.resolve(deleteMyListing(deleteItem.id)).then(() => {
+                if (live) listQuery.refetch()
+                setDeleteItem(null)
+              })
             }}
           >
             Delete

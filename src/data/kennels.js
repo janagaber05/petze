@@ -8,15 +8,49 @@ import {
   resolveListingParents,
   subscribeVendorKennel,
 } from './vendorKennel.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as KennelsService from '../services/kennels.service.js'
 
 export { subscribeVendorKennel as subscribeKennelParents, getVendorKennelRevision as getKennelParentsRevision }
 
+export const kennelsQueryKey = ['kennels']
+export const kennelQueryKey = (id) => ['kennel', id]
+
 export function getListingParents(listing) {
   if (!listing) return []
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(['listing-parents', listing.id])
+    if (cached) return cached
+  }
   const fromVendor = resolveListingParents(listing)
   if (fromVendor.length) return fromVendor
   const kennel = listing.kennelId ? kennels.find((k) => k.id === listing.kennelId) : null
   return kennel?.parents ? [...kennel.parents] : []
+}
+
+export async function fetchListingParents(listing, locale = 'en') {
+  if (!useLiveBackend()) return getListingParents(listing)
+  const parents = await KennelsService.getListingParents(listing, { locale })
+  if (listing?.id) {
+    queryClient.setQueryData(['listing-parents', listing.id], parents)
+  }
+  return parents
+}
+
+export async function fetchKennels(locale = 'en') {
+  if (!useLiveBackend()) return getKennels()
+  return KennelsService.listKennels({ locale })
+}
+
+export async function fetchKennel(id, locale = 'en') {
+  if (!useLiveBackend()) return getKennel(id)
+  return KennelsService.getKennel(id, { locale })
+}
+
+export async function fetchKennelPuppies(kennelId, locale = 'en') {
+  if (!useLiveBackend()) return getKennelPuppies(kennelId)
+  return KennelsService.getKennelPuppies(kennelId, { locale })
 }
 
 export const kennels = [
@@ -293,7 +327,12 @@ export const kennels = [
   },
 ]
 
+const EMPTY_KENNELS = []
+
 export function getKennels() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(kennelsQueryKey) || EMPTY_KENNELS
+  }
   return kennels.map((kennel) => ({
     ...kennel,
     puppiesAvailable: kennel.puppyIds.filter((id) => {
@@ -304,6 +343,15 @@ export function getKennels() {
 }
 
 export function getKennel(id) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(kennelQueryKey(id)) ||
+      (queryClient.getQueryData(kennelsQueryKey) || []).find(
+        (k) => k.id === id || k.slug === id || k.uuid === id,
+      ) ||
+      null
+    )
+  }
   const found = kennels.find((item) => item.id === id)
   if (!found) return null
   const vendorStoreId = PUBLIC_KENNEL_TO_VENDOR[id]
@@ -373,9 +421,11 @@ export function getKennelReviews(kennelId) {
 }
 
 export function whatsappUrl(kennel) {
+  if (useLiveBackend()) return KennelsService.whatsappUrl(kennel)
   return `https://wa.me/${kennel.whatsapp}`
 }
 
 export function mapsUrl(kennel) {
+  if (useLiveBackend()) return KennelsService.mapsUrl(kennel)
   return `https://www.google.com/maps/search/?api=1&query=${kennel.lat},${kennel.lng}`
 }

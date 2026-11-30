@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BirdIcon,
   CatIcon,
@@ -13,10 +15,12 @@ import {
 import CustomerRestrictedNotice from '../components/CustomerRestrictedNotice.jsx'
 import { breedSuggestions, getAuthSession, petTypeOptions } from '../data/auth.js'
 import { canCustomerPost } from '../data/adminUsers.js'
-import { getListing } from '../data/marketplace.js'
+import { fetchListing, getListing, listingQueryKey } from '../data/marketplace.js'
 import {
+  fetchMyListing,
   getMyListing,
   listingAreas,
+  myListingsQueryKey,
   saveMyListing,
   typeMeta,
 } from '../data/myListings.js'
@@ -87,7 +91,12 @@ function formFromListing(listing) {
     description: listing.description || listing.about || '',
     photos,
     price: priceDigits,
-    swapWishes: listing.swapWishes || listing.lookingFor || '',
+    swapWishes:
+      listing.swapWishes ||
+      (Array.isArray(listing.lookingFor)
+        ? listing.lookingFor.join(', ')
+        : listing.lookingFor) ||
+      '',
     area: listing.area || listing.place || 'Maadi',
     vaccinated: listing.vaccinated !== false,
     neutered: Boolean(listing.neutered),
@@ -137,15 +146,36 @@ function previewPrice(form) {
 function CreateListing() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const isEdit = Boolean(id)
-  const existingMine = id ? getMyListing(id) : null
-  const existingMarket = id && !existingMine ? getListing(id) : null
+  const mineQuery = useQuery({
+    queryKey: [...myListingsQueryKey, id],
+    queryFn: () => fetchMyListing(id),
+    enabled: live && isEdit,
+  })
+  const listingQuery = useQuery({
+    queryKey: listingQueryKey(id),
+    queryFn: () => fetchListing(id),
+    enabled: live && isEdit && !mineQuery.data && mineQuery.isFetched,
+  })
+  const existingMine = id ? (live ? mineQuery.data : getMyListing(id)) : null
+  const existingMarket = id && !existingMine ? (live ? listingQuery.data : getListing(id)) : null
   const source = existingMine || (existingMarket?.isOwn ? existingMarket : null)
 
-  const [form, setForm] = useState(() => (source ? formFromListing(source) : emptyForm()))
+  const [form, setForm] = useState(emptyForm)
+  const [formReady, setFormReady] = useState(!isEdit)
   const [step, setStep] = useState(1)
   const [breedOpen, setBreedOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
   const session = getAuthSession()
+
+  useEffect(() => {
+    if (!isEdit) return
+    if (source && !formReady) {
+      setForm(formFromListing(source))
+      setFormReady(true)
+    }
+  }, [source, isEdit, formReady])
 
   const canContinue = stepValid(form, step)
   const progress = (step / STEPS.length) * 100
@@ -159,7 +189,18 @@ function CreateListing() {
     return breedSuggestions.filter((item) => item.toLowerCase().includes(q)).slice(0, 6)
   }, [form.breed])
 
-  if (isEdit && !source) {
+  if (live && isEdit && (mineQuery.isLoading || (!existingMine && listingQuery.isLoading))) {
+    return (
+      <div className="cl-page">
+        <SubHeader title="Edit listing" onBack={() => navigate('/my-listings')} />
+        <p className="muted" style={{ padding: '1.5rem', textAlign: 'center' }}>
+          Loading…
+        </p>
+      </div>
+    )
+  }
+
+  if (isEdit && formReady && !source) {
     if (existingMarket) return <Navigate to={`/marketplace/${id}`} replace />
     return <Navigate to="/marketplace/new" replace />
   }
@@ -177,15 +218,20 @@ function CreateListing() {
     setStep((prev) => prev - 1)
   }
 
-  function goNext() {
-    if (!canContinue || !canCustomerPost()) return
+  async function goNext() {
+    if (!canContinue || !canCustomerPost() || saving) return
     if (step < 3) {
       setStep((prev) => prev + 1)
       return
     }
-    const saved = saveMyListing(form, isEdit ? id : null)
-    if (!saved || saved.error === 'restricted') return
-    navigate('/my-listings', { replace: true, state: { posted: saved.id } })
+    setSaving(true)
+    try {
+      const saved = await saveMyListing(form, isEdit ? id : null)
+      if (!saved || saved.error === 'restricted') return
+      navigate('/my-listings', { replace: true, state: { posted: saved.id } })
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (!canCustomerPost()) {

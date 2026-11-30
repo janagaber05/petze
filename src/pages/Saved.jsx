@@ -1,12 +1,22 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import {
   HeartIcon,
   PinIcon,
   StarIcon,
   VerifiedIcon,
 } from '../components/Icons.jsx'
-import { getCardListings } from '../data/marketplace.js'
+import {
+  fetchMarketCards,
+  fetchSavedListingIds,
+  getCardListings,
+  marketListingsQueryKey,
+  saveListingFavorite,
+  savedListingIdsQueryKey,
+  unsaveListingFavorite,
+} from '../data/marketplace.js'
 import { stores } from '../data/orders.js'
 import { getPlace } from '../data/places.js'
 import {
@@ -38,15 +48,30 @@ function getSnapshot() {
 function Saved() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const saved = useSyncExternalStore(subscribeProfile, getSnapshot, getSnapshot)
+  const savedIdsQuery = useQuery({
+    queryKey: savedListingIdsQueryKey,
+    queryFn: fetchSavedListingIds,
+    enabled: live,
+  })
+  const cardsQuery = useQuery({
+    queryKey: marketListingsQueryKey({ limit: 100, locale }),
+    queryFn: () => fetchMarketCards({ limit: 100, locale }),
+    enabled: live,
+  })
   const [tab, setTab] = useState('listings')
   const [toast, setToast] = useState('')
   const [undo, setUndo] = useState(null)
 
-  const listings = useMemo(
-    () => getCardListings().filter((item) => saved.listings.includes(item.id)),
-    [saved.listings],
-  )
+  const savedListingIds = live ? savedIdsQuery.data || [] : saved.listings
+  const listings = useMemo(() => {
+    if (!live) {
+      return getCardListings().filter((item) => saved.listings.includes(item.id))
+    }
+    const cards = cardsQuery.data?.items || []
+    return cards.filter((item) => savedListingIds.includes(item.id))
+  }, [live, cardsQuery.data, savedListingIds, saved.listings])
   const storeList = useMemo(
     () => stores.filter((item) => saved.stores.includes(item.id)),
     [saved.stores],
@@ -74,16 +99,30 @@ function Saved() {
     }, 3500)
   }
 
-  function handleUnsave(kind, id, label) {
+  async function handleUnsave(kind, id, label) {
+    if (kind === 'listings' && live) {
+      const removed = await unsaveListingFavorite(id)
+      if (removed) {
+        showUndo(kind, removed, label)
+        savedIdsQuery.refetch()
+      }
+      return
+    }
     const removed =
       kind === 'places' ? unsaveItem('places', id) : unsaveItem(kind, id)
     if (removed) showUndo(kind, removed, label)
   }
 
-  function handleUndo() {
+  async function handleUndo() {
     if (!undo) return
-    if (undo.kind === 'places') saveItem('places', undo.payload)
-    else saveItem(undo.kind, undo.payload)
+    if (undo.kind === 'listings' && live) {
+      await saveListingFavorite(undo.payload)
+      savedIdsQuery.refetch()
+    } else if (undo.kind === 'places') {
+      saveItem('places', undo.payload)
+    } else {
+      saveItem(undo.kind, undo.payload)
+    }
     setToast('')
     setUndo(null)
   }

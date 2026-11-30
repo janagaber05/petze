@@ -1,5 +1,7 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import BottomSheet from '../components/BottomSheet.jsx'
 import {
   BackIcon,
@@ -24,12 +26,26 @@ import {
   subscribeAdminContent,
 } from '../data/adminContent.js'
 import {
+  fetchKennel,
+  fetchListingParents,
   getKennel,
   getKennelParentsRevision,
   getListingParents,
+  kennelQueryKey,
   subscribeKennelParents,
 } from '../data/kennels.js'
-import { getListing, getSimilarListings } from '../data/marketplace.js'
+import {
+  fetchListing,
+  fetchSimilarListings,
+  getListing,
+  getSimilarListings,
+  listingQueryKey,
+  recordListingView,
+  saveListingFavorite,
+  savedListingIdsQueryKey,
+  unsaveListingFavorite,
+  fetchSavedListingIds,
+} from '../data/marketplace.js'
 import { getPetSummaries } from '../data/pets.js'
 import { fullName } from '../data/profile.js'
 import { submitShelterAdoptionApplication } from '../data/providerPanel.js'
@@ -229,6 +245,7 @@ function ListingDetail() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const parentsRev = useSyncExternalStore(
     subscribeKennelParents,
     getKennelParentsRevision,
@@ -240,8 +257,39 @@ function ListingDetail() {
     getVendorKennelRevision,
   )
   useSyncExternalStore(subscribeAdminContent, getAdminContentRevision, getAdminContentRevision)
-  const listing = getListing(id)
-  const parents = useMemo(() => getListingParents(listing), [id, parentsRev])
+
+  const listingQuery = useQuery({
+    queryKey: listingQueryKey(id),
+    queryFn: () => fetchListing(id, locale),
+    enabled: Boolean(id) && live,
+  })
+  const listing = live ? listingQuery.data : getListing(id)
+
+  const parentsQuery = useQuery({
+    queryKey: ['listing-parents', listing?.id, locale],
+    queryFn: () => fetchListingParents(listing, locale),
+    enabled: live && Boolean(listing),
+  })
+  const parents = live
+    ? parentsQuery.data || []
+    : getListingParents(listing)
+
+  const similarQuery = useQuery({
+    queryKey: ['similar-listings', listing?.id, locale],
+    queryFn: () => fetchSimilarListings(listing, 6, locale),
+    enabled: live && Boolean(listing),
+  })
+  const kennelQuery = useQuery({
+    queryKey: kennelQueryKey(listing?.kennelId),
+    queryFn: () => fetchKennel(listing.kennelId, locale),
+    enabled: live && Boolean(listing?.kennelId),
+  })
+  const savedQuery = useQuery({
+    queryKey: savedListingIdsQueryKey,
+    queryFn: fetchSavedListingIds,
+    enabled: live,
+  })
+
   const applicantName = fullName()
   const alreadyRequested = useMemo(
     () => hasMyKennelRequestForListing(id, { applicantName }),
@@ -306,7 +354,40 @@ function ListingDetail() {
     return () => cancelAnimationFrame(frame)
   }, [fullscreen])
 
-  const similar = useMemo(() => getSimilarListings(listing), [listing])
+  useEffect(() => {
+    if (!live || !listing?.uuid) return
+    recordListingView(listing.uuid).catch(() => {})
+  }, [live, listing?.uuid])
+
+  useEffect(() => {
+    if (!live) return
+    setSaved(
+      Boolean(
+        savedQuery.data?.includes(id) ||
+          savedQuery.data?.includes(listing?.id) ||
+          savedQuery.data?.includes(listing?.slug),
+      ),
+    )
+  }, [live, savedQuery.data, id, listing?.id, listing?.slug])
+
+  const similar = live
+    ? similarQuery.data || []
+    : getSimilarListings(listing)
+  const kennel = live
+    ? kennelQuery.data
+    : listing?.kennelId
+      ? getKennel(listing.kennelId)
+      : null
+
+  if (live && listingQuery.isLoading) {
+    return (
+      <div className="ld-page" aria-busy="true">
+        <p className="muted" style={{ padding: '2rem', textAlign: 'center' }}>
+          Loading…
+        </p>
+      </div>
+    )
+  }
 
   if (
     !listing ||
@@ -510,7 +591,19 @@ function ListingDetail() {
               type="button"
               className={`icon-button glass-btn${saved ? ' on' : ''}`}
               aria-label={saved ? t('listing.unsave') : t('listing.save')}
-              onClick={() => setSaved((v) => !v)}
+              onClick={async () => {
+                const next = !saved
+                setSaved(next)
+                try {
+                  if (live) {
+                    if (next) await saveListingFavorite(listing.id)
+                    else await unsaveListingFavorite(listing.id)
+                    savedQuery.refetch()
+                  }
+                } catch {
+                  setSaved(!next)
+                }
+              }}
             >
               <HeartIcon filled={saved} />
             </button>
@@ -556,7 +649,7 @@ function ListingDetail() {
               : formatTimeAgo(listing.postedAtMs, locale)}
           </p>
           <p className="ld-price">{formatMoneyLabel(listing.price, locale)}</p>
-          {listing.kennelId && getKennel(listing.kennelId)?.verified ? (
+          {listing.kennelId && kennel?.verified ? (
             <Link
               to={`/market/kennels/${listing.kennelId}`}
               className="chip chip-info ld-kennel-tag"

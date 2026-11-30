@@ -1,5 +1,10 @@
 import { canCustomerPost } from './adminUsers.js'
 import { DEMO_STORAGE_KEYS, ensureDemoVersion } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ListingsService from '../services/listings.service.js'
+
+export const myListingsQueryKey = ['my-listings']
 
 const listeners = new Set()
 const STORAGE_KEY = DEMO_STORAGE_KEYS.myListings
@@ -287,31 +292,48 @@ export function subscribeMyListings(listener) {
   return () => listeners.delete(listener)
 }
 
+const EMPTY_LIVE_MY_LISTINGS = []
+
 export function getMyListings() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(myListingsQueryKey) || EMPTY_LIVE_MY_LISTINGS
+  }
   return listings
 }
 
 export function getMyListing(id) {
-  return listings.find((item) => item.id === id) || null
+  return getMyListings().find((item) => item.id === id || item.uuid === id || item.slug === id) || null
 }
 
-export function getMyListingStats() {
-  const active = listings.filter((item) => item.listStatus === 'live').length
-  const views = listings.reduce((sum, item) => sum + item.views, 0)
-  const chats = listings.reduce((sum, item) => sum + item.chats, 0)
+export async function fetchMyListings(locale = 'en') {
+  if (!useLiveBackend()) return getMyListings()
+  return ListingsService.listMyListings({ locale })
+}
+
+export async function fetchMyListing(id, locale = 'en') {
+  if (!useLiveBackend()) return getMyListing(id)
+  return ListingsService.getMyListingById(id, { locale })
+}
+
+export function getMyListingStats(list = null) {
+  const rows = list || getMyListings()
+  const active = rows.filter((item) => item.listStatus === 'live').length
+  const views = rows.reduce((sum, item) => sum + (item.views || 0), 0)
+  const chats = rows.reduce((sum, item) => sum + (item.chats || 0), 0)
   return { active, views, chats }
 }
 
-export function filterMyListings(segment) {
-  if (segment === 'live') return listings.filter((item) => item.listStatus === 'live')
+export function filterMyListings(segment, list = null) {
+  const rows = list || getMyListings()
+  if (segment === 'live') return rows.filter((item) => item.listStatus === 'live')
   if (segment === 'pending') {
-    return listings.filter((item) => item.listStatus === 'pending' || item.listStatus === 'rejected')
+    return rows.filter((item) => item.listStatus === 'pending' || item.listStatus === 'rejected')
   }
   if (segment === 'closed') {
-    return listings.filter((item) => item.listStatus === 'sold' || item.listStatus === 'adopted')
+    return rows.filter((item) => item.listStatus === 'sold' || item.listStatus === 'adopted')
   }
-  if (segment === 'draft') return listings.filter((item) => item.listStatus === 'draft')
-  return listings
+  if (segment === 'draft') return rows.filter((item) => item.listStatus === 'draft')
+  return rows
 }
 
 function slugify(title) {
@@ -363,6 +385,13 @@ export function buildListingFromForm(form, existingId = null) {
 
 export function addMyListing(form) {
   if (!canCustomerPost()) return { ok: false, error: 'restricted' }
+  if (useLiveBackend()) {
+    return ListingsService.createListing(form).then(async (listing) => {
+      await queryClient.invalidateQueries({ queryKey: myListingsQueryKey })
+      await queryClient.invalidateQueries({ queryKey: ['market-listings'] })
+      return listing
+    })
+  }
   const listing = buildListingFromForm(form)
   extras = [listing, ...extras.filter((item) => item.id !== listing.id)]
   writeStore()
@@ -372,6 +401,22 @@ export function addMyListing(form) {
 
 export function saveMyListing(form, existingId) {
   if (!canCustomerPost()) return { ok: false, error: 'restricted' }
+  if (useLiveBackend()) {
+    const run = existingId
+      ? ListingsService.updateListing(existingId, form)
+      : ListingsService.createListing(form)
+    return run.then(async (listing) => {
+      await queryClient.invalidateQueries({ queryKey: myListingsQueryKey })
+      await queryClient.invalidateQueries({ queryKey: ['market-listings'] })
+      if (listing?.id) {
+        await queryClient.invalidateQueries({ queryKey: ['listing', listing.id] })
+      }
+      if (existingId) {
+        await queryClient.invalidateQueries({ queryKey: ['listing', existingId] })
+      }
+      return listing
+    })
+  }
   if (!existingId) return addMyListing(form)
 
   const current = getMyListing(existingId)
@@ -401,6 +446,7 @@ export function saveMyListing(form, existingId) {
 }
 
 export function updateMyListing(id, patch) {
+  if (useLiveBackend()) return getMyListings()
   const extraIndex = extras.findIndex((item) => item.id === id)
   if (extraIndex >= 0) {
     extras = extras.map((item) => (item.id === id ? { ...item, ...patch } : item))
@@ -412,6 +458,13 @@ export function updateMyListing(id, patch) {
 }
 
 export function markListingClosed(id) {
+  if (useLiveBackend()) {
+    return ListingsService.markListingClosed(id).then(async () => {
+      await queryClient.invalidateQueries({ queryKey: myListingsQueryKey })
+      await queryClient.invalidateQueries({ queryKey: ['market-listings'] })
+      return queryClient.getQueryData(myListingsQueryKey) || []
+    })
+  }
   const current = listings.find((item) => item.id === id)
   if (!current) return listings
   const nextStatus = current.type === 'adopt' ? 'adopted' : 'sold'
@@ -419,6 +472,13 @@ export function markListingClosed(id) {
 }
 
 export function deleteMyListing(id) {
+  if (useLiveBackend()) {
+    return ListingsService.deleteListing(id).then(async () => {
+      await queryClient.invalidateQueries({ queryKey: myListingsQueryKey })
+      await queryClient.invalidateQueries({ queryKey: ['market-listings'] })
+      return queryClient.getQueryData(myListingsQueryKey) || []
+    })
+  }
   deleted = [...new Set([...deleted, id])]
   extras = extras.filter((item) => item.id !== id)
   delete overrides[id]

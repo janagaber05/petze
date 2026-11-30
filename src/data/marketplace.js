@@ -1,6 +1,14 @@
 import { DEMO_STORAGE_KEYS, loadDemo, saveDemo } from './demoPersist.js'
 import { canCustomerPost } from './adminUsers.js'
 import { getMyListing } from './myListings.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ListingsService from '../services/listings.service.js'
+
+export const marketListingsQueryKey = (params = {}) => ['market-listings', params]
+export const listingQueryKey = (id) => ['listing', id]
+export const savedListingIdsQueryKey = ['saved-listing-ids']
+export const verifiedSellersQueryKey = (limit = 0) => ['verified-sellers', limit]
 
 const seedMarketplaceListings = [
   {
@@ -709,7 +717,100 @@ export function patchMarketplaceListing(id, patch) {
   return found
 }
 
+export async function fetchMarketCards(params = {}) {
+  if (!useLiveBackend()) {
+    let cards = getCardListings().map((item) => ({
+      ...item,
+      name: item.name || item.title,
+      mode: item.type === 'adopt' ? 'adopt' : item.type === 'swap' ? 'swap' : 'buy',
+      category:
+        item.category ||
+        (/cat/i.test(item.name || '') ? 'cats' : /bird|parrot/i.test(item.name || '') ? 'birds' : 'dogs'),
+    }))
+    if (params.type || params.mode) {
+      const mode =
+        params.mode ||
+        (params.type === 'sale' || params.type === 'buy'
+          ? 'buy'
+          : params.type === 'adoption' || params.type === 'adopt'
+            ? 'adopt'
+            : params.type === 'swap'
+              ? 'swap'
+              : null)
+      if (mode) cards = cards.filter((c) => c.mode === mode || c.type === mode)
+    }
+    if (params.species && params.species !== 'all') {
+      cards = cards.filter((c) => c.category === params.species || c.species === params.species)
+    }
+    if (params.q) {
+      const q = String(params.q).toLowerCase()
+      cards = cards.filter((c) => String(c.name || c.title || '').toLowerCase().includes(q))
+    }
+    return { items: cards, nextCursor: null }
+  }
+  let viewerId = null
+  try {
+    const { getAuthState } = await import('../services/auth.service.js')
+    viewerId = getAuthState()?.user?.id || null
+  } catch {
+    viewerId = null
+  }
+  return ListingsService.browseListings({ ...params, viewerId })
+}
+
+export async function fetchListing(id, locale = 'en') {
+  if (!useLiveBackend()) return getListing(id)
+  return ListingsService.getListingDetail(id, { locale })
+}
+
+export async function fetchSimilarListings(listing, limit = 6, locale = 'en') {
+  if (!useLiveBackend()) return getSimilarListings(listing, limit)
+  return ListingsService.getSimilarListings(listing, limit, { locale })
+}
+
+export async function fetchVerifiedSellers(limit = 0, locale = 'en') {
+  if (!useLiveBackend()) return getVerifiedSellers(limit)
+  return ListingsService.getVerifiedSellerCards(limit, { locale })
+}
+
+export async function recordListingView(id) {
+  if (!useLiveBackend()) return { ok: true }
+  return ListingsService.incrementListingView(id)
+}
+
+export async function fetchSavedListingIds() {
+  if (!useLiveBackend()) {
+    const { getSavedIds } = await import('./profile.js')
+    return getSavedIds()?.listings || []
+  }
+  return ListingsService.listFavoriteListingIds()
+}
+
+export async function saveListingFavorite(id) {
+  if (!useLiveBackend()) {
+    const { saveItem } = await import('./profile.js')
+    return saveItem('listings', id)
+  }
+  const result = await ListingsService.saveFavorite(id)
+  await queryClient.invalidateQueries({ queryKey: savedListingIdsQueryKey })
+  return result
+}
+
+export async function unsaveListingFavorite(id) {
+  if (!useLiveBackend()) {
+    const { unsaveItem } = await import('./profile.js')
+    return unsaveItem('listings', id)
+  }
+  const result = await ListingsService.unsaveFavorite(id)
+  await queryClient.invalidateQueries({ queryKey: savedListingIdsQueryKey })
+  return result
+}
+
 export function getListing(id) {
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(listingQueryKey(id))
+    if (cached) return cached
+  }
   const found = marketplaceListings.find((item) => item.id === id)
   if (found) return found
 
@@ -790,7 +891,17 @@ export function getSimilarListings(listing, limit = 6) {
     .slice(0, limit)
 }
 
+const EMPTY_CARDS = []
+
 export function getCardListings() {
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(marketListingsQueryKey({}))
+    if (cached?.items) return cached.items
+    for (const [, value] of queryClient.getQueriesData({ queryKey: ['market-listings'] })) {
+      if (value?.items?.length) return value.items
+    }
+    return EMPTY_CARDS
+  }
   return marketplaceListings
     .filter((item) => item.status === 'available' || item.status == null)
     .map((item) => ({
@@ -817,6 +928,10 @@ export function getCardListings() {
 }
 
 export function getVerifiedSellers(limit = 0, resolveKennelLogo) {
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(verifiedSellersQueryKey(limit))
+    if (cached) return cached
+  }
   const map = new Map()
   getCardListings().forEach((item) => {
     if (item.isOwn) return

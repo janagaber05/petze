@@ -1,13 +1,27 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import SubHeader from '../components/SubHeader.jsx'
 import { StarIcon, VerifiedIcon } from '../components/Icons.jsx'
 import { getKennel } from '../data/kennels.js'
-import { getVerifiedSellers } from '../data/marketplace.js'
+import {
+  fetchVerifiedSellers,
+  getVerifiedSellers,
+  verifiedSellersQueryKey,
+} from '../data/marketplace.js'
+import { useLiveBackend } from '../lib/env.js'
+import { useLocale } from '../context/LocaleContext.jsx'
 import './MarketSellers.css'
 import './Market.css'
 
 function MarketSellers() {
-  const sellers = getVerifiedSellers(0, getKennel)
+  const live = useLiveBackend()
+  const { locale } = useLocale()
+  const sellersQuery = useQuery({
+    queryKey: verifiedSellersQueryKey(0),
+    queryFn: () => fetchVerifiedSellers(0, locale),
+    enabled: live,
+  })
+  const sellers = live ? sellersQuery.data || [] : getVerifiedSellers(0, getKennel)
 
   return (
     <div className="market-sellers-page">

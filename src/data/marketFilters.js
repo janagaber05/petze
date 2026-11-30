@@ -42,6 +42,9 @@ export function listingPrice(pet) {
 }
 
 function ageMonths(pet) {
+  if (pet.ageMonths != null && Number.isFinite(Number(pet.ageMonths))) {
+    return Number(pet.ageMonths)
+  }
   const part = String(pet.detail || '').split('·')[0]
   const n = parseFloat(part)
   if (!Number.isFinite(n)) return null
@@ -49,12 +52,16 @@ function ageMonths(pet) {
 }
 
 function genderOf(pet) {
+  if (pet.gender === 'Female' || pet.gender === 'Male') return pet.gender
   if (/female/i.test(pet.detail)) return 'Female'
   if (/male/i.test(pet.detail)) return 'Male'
   return null
 }
 
 function agoHours(pet) {
+  if (pet.postedAtMs != null) {
+    return Math.max(0, (Date.now() - Number(pet.postedAtMs)) / 3600000)
+  }
   const n = parseFloat(pet.ago)
   if (!Number.isFinite(n)) return 0
   return /d/i.test(pet.ago) ? n * 24 : n

@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BackIcon,
   CheckIcon,
@@ -13,10 +15,13 @@ import {
   WhatsAppIcon,
 } from '../components/Icons.jsx'
 import {
+  fetchKennel,
+  fetchKennelPuppies,
   getKennel,
   getKennelParentsRevision,
   getKennelPuppies,
   getKennelReviews,
+  kennelQueryKey,
   mapsUrl,
   subscribeKennelParents,
   whatsappUrl,
@@ -45,18 +50,33 @@ function KennelProfile() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeKennelParents, getKennelParentsRevision, getKennelParentsRevision)
-  const kennel = getKennel(kennelId)
+  const kennelQuery = useQuery({
+    queryKey: kennelQueryKey(kennelId),
+    queryFn: () => fetchKennel(kennelId, locale),
+    enabled: live && Boolean(kennelId),
+  })
+  const puppiesQuery = useQuery({
+    queryKey: ['kennel-puppies', kennelId, locale],
+    queryFn: () => fetchKennelPuppies(kennelId, locale),
+    enabled: live && Boolean(kennelId),
+  })
+  const kennel = live ? kennelQuery.data : getKennel(kennelId)
   const [loading, setLoading] = useState(true)
   const [saved, setSaved] = useState(false)
   const [showAllReviews, setShowAllReviews] = useState(false)
 
   useEffect(() => {
-    setLoading(true)
     setShowAllReviews(false)
+    if (live) {
+      setLoading(kennelQuery.isLoading)
+      return undefined
+    }
+    setLoading(true)
     const timer = window.setTimeout(() => setLoading(false), 300)
     return () => window.clearTimeout(timer)
-  }, [kennelId])
+  }, [kennelId, live, kennelQuery.isLoading])
 
   if (!kennel && !loading) {
     return <Navigate to="/market" replace state={{ mode: 'kennels' }} />
@@ -74,7 +94,7 @@ function KennelProfile() {
     )
   }
 
-  const puppies = getKennelPuppies(kennel.id)
+  const puppies = live ? puppiesQuery.data || [] : getKennelPuppies(kennel.id)
   const reviews = getKennelReviews(kennel.id)
   const preview = showAllReviews ? reviews : reviews.slice(0, 2)
   const directions = mapsUrl(kennel)

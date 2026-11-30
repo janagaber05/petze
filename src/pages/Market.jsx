@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import MainHeader from '../components/MainHeader.jsx'
@@ -6,6 +7,7 @@ import { MarketFilterSheet, MarketSortSheet } from '../components/MarketSheets.j
 import { formatMoneyLabel } from '../utils/money.js'
 import { formatAgeGender, formatTimeAgo } from '../utils/localeFormat.js'
 import { formatArea } from '../utils/areas.js'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BirdIcon,
   CatIcon,
@@ -31,15 +33,29 @@ import {
   subscribeAdminContent,
 } from '../data/adminContent.js'
 import { marketplaceHasUnread } from '../data/chat.js'
-import { getKennel, getKennels } from '../data/kennels.js'
+import {
+  fetchKennels,
+  getKennel,
+  getKennels,
+  kennelsQueryKey,
+} from '../data/kennels.js'
 import {
   applyMarketFilters,
   countMarketFilters,
   defaultMarketFilters,
-  marketSortOptions,
   sortMarketListings,
 } from '../data/marketFilters.js'
-import { getVerifiedSellers } from '../data/marketplace.js'
+import {
+  fetchMarketCards,
+  fetchSavedListingIds,
+  fetchVerifiedSellers,
+  getVerifiedSellers,
+  marketListingsQueryKey,
+  saveListingFavorite,
+  savedListingIdsQueryKey,
+  unsaveListingFavorite,
+  verifiedSellersQueryKey,
+} from '../data/marketplace.js'
 import {
   getAllShelterAdoptionCards,
   getProviderPanelRevision,
@@ -48,7 +64,7 @@ import {
 import { getSavedIds, saveItem, subscribeProfile, unsaveItem } from '../data/profile.js'
 import './Market.css'
 
-const sellers = getVerifiedSellers(5, getKennel)
+const mockSellers = getVerifiedSellers(5, getKennel)
 
 const listings = [
   {
@@ -314,6 +330,7 @@ const fallbackSlides = [
 
 function Market() {
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const location = useLocation()
   const navigate = useNavigate()
   const queryMode = new URLSearchParams(location.search).get('mode')
@@ -331,14 +348,14 @@ function Market() {
         : 'buy'
   const [mode, setMode] = useState(initialMode)
   const [category, setCategory] = useState('all')
-  const savedIds = useSyncExternalStore(subscribeProfile, getSavedIds, getSavedIds)
+  const [search, setSearch] = useState('')
+  const mockSavedIds = useSyncExternalStore(subscribeProfile, getSavedIds, getSavedIds)
   const [filters, setFilters] = useState(defaultMarketFilters)
   const [draftFilters, setDraftFilters] = useState(defaultMarketFilters)
   const [filterOpen, setFilterOpen] = useState(false)
   const [sort, setSort] = useState('newest')
   const [sortOpen, setSortOpen] = useState(false)
   const [featureIndex, setFeatureIndex] = useState(0)
-  const kennels = useMemo(() => getKennels(), [])
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
   const contentRev = useSyncExternalStore(
     subscribeAdminContent,
@@ -347,6 +364,51 @@ function Market() {
   )
   const cmsRev = useSyncExternalStore(subscribeAdminCms, getAdminCmsRevision, getAdminCmsRevision)
   const shelterCards = getAllShelterAdoptionCards()
+
+  const browseParams = useMemo(
+    () => ({
+      mode: mode === 'kennels' ? undefined : mode,
+      type:
+        mode === 'buy' ? 'sale' : mode === 'adopt' ? 'adoption' : mode === 'swap' ? 'swap' : undefined,
+      species: category,
+      q: search,
+      priceMin: filters.priceMin,
+      priceMax: filters.priceMax,
+      age: filters.age,
+      gender: filters.gender !== 'any' ? filters.gender : undefined,
+      city: filters.area !== 'any' ? filters.area : undefined,
+      sort,
+      locale,
+      limit: 60,
+    }),
+    [mode, category, search, filters, sort, locale],
+  )
+
+  const listingsQuery = useQuery({
+    queryKey: marketListingsQueryKey(browseParams),
+    queryFn: () => fetchMarketCards(browseParams),
+    enabled: live && mode !== 'kennels',
+  })
+  const kennelsQuery = useQuery({
+    queryKey: [...kennelsQueryKey, locale],
+    queryFn: () => fetchKennels(locale),
+    enabled: live,
+  })
+  const sellersQuery = useQuery({
+    queryKey: verifiedSellersQueryKey(5),
+    queryFn: () => fetchVerifiedSellers(5, locale),
+    enabled: live,
+  })
+  const savedQuery = useQuery({
+    queryKey: savedListingIdsQueryKey,
+    queryFn: fetchSavedListingIds,
+    enabled: live,
+  })
+
+  const kennels = live ? kennelsQuery.data || [] : getKennels()
+  const sellers = live ? sellersQuery.data || [] : mockSellers
+  const savedListingIds = live ? savedQuery.data || [] : mockSavedIds?.listings || []
+
   const featuredSlides = useMemo(() => {
     const banners = getBanners('market')
     if (!banners.length) return fallbackSlides
@@ -372,29 +434,48 @@ function Market() {
 
   const mergedListings = useMemo(() => {
     const byId = new Map()
-    listings.forEach((pet) => byId.set(pet.id, pet))
-    shelterCards.forEach((pet) => byId.set(pet.id, pet))
+    if (live) {
+      ;(listingsQuery.data?.items || []).forEach((pet) => byId.set(pet.id, pet))
+    } else {
+      listings.forEach((pet) => byId.set(pet.id, pet))
+      shelterCards.forEach((pet) => byId.set(pet.id, pet))
+    }
     return [...byId.values()].filter((pet) => isListingVisibleInApp(pet.id))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shelterCards, contentRev])
+  }, [shelterCards, contentRev, live, listingsQuery.data])
 
   const baseListings = useMemo(
     () =>
       mode === 'kennels'
         ? []
-        : mergedListings.filter(
-            (pet) =>
-              pet.mode === mode && (category === 'all' || pet.category === category),
-          ),
-    [mode, category, mergedListings],
+        : live
+          ? mergedListings.filter(
+              (pet) => category === 'all' || pet.category === category,
+            )
+          : mergedListings.filter(
+              (pet) =>
+                pet.mode === mode && (category === 'all' || pet.category === category),
+            ),
+    [mode, category, mergedListings, live],
   )
-  const visible = useMemo(
-    () => sortMarketListings(applyMarketFilters(baseListings, filters), sort),
-    [baseListings, filters, sort],
-  )
+  const visible = useMemo(() => {
+    if (live) {
+      // Server already applied type/species/price/age/city/q/sort; keep client filter for verifiedOnly
+      let list = baseListings
+      if (filters.verifiedOnly) list = list.filter((pet) => pet.verified)
+      if (filters.gender !== 'any') {
+        list = list.filter((pet) => pet.gender === filters.gender)
+      }
+      return list
+    }
+    return sortMarketListings(applyMarketFilters(baseListings, filters), sort)
+  }, [baseListings, filters, sort, live])
   const draftCount = useMemo(
-    () => applyMarketFilters(baseListings, draftFilters).length,
-    [baseListings, draftFilters],
+    () =>
+      live
+        ? applyMarketFilters(baseListings, draftFilters).length
+        : applyMarketFilters(baseListings, draftFilters).length,
+    [baseListings, draftFilters, live],
   )
   const areaOptions = useMemo(
     () => [...new Set(mergedListings.map((pet) => pet.place).filter(Boolean))].sort(),
@@ -415,12 +496,19 @@ function Market() {
   }, [featureIndex, featuredSlides.length])
 
   function isListingSaved(id) {
-    return Boolean(savedIds?.listings?.includes(id))
+    return savedListingIds.includes(id)
   }
 
-  function toggleSaved(id) {
-    if (isListingSaved(id)) unsaveItem('listings', id)
-    else saveItem('listings', id)
+  async function toggleSaved(id) {
+    if (isListingSaved(id)) {
+      if (live) await unsaveListingFavorite(id)
+      else unsaveItem('listings', id)
+    } else if (live) {
+      await saveListingFavorite(id)
+    } else {
+      saveItem('listings', id)
+    }
+    if (live) savedQuery.refetch()
   }
 
   function openFilters() {
@@ -454,6 +542,8 @@ function Market() {
         <SearchIcon />
         <input
           type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
           placeholder={t('market.searchPlaceholder')}
           aria-label={t('market.searchAria')}
         />

@@ -66,8 +66,8 @@ function notify() {
 }
 
 async function hydrateLiveProvider() {
-  const { user, profile, ready } = AuthService.getAuthState()
-  if (!ready) return
+  const { user, profile, ready, profileReady } = AuthService.getAuthState()
+  if (!ready || !profileReady) return
   if (!user || !profile) {
     session = { ...defaultSession, remember: session.remember }
     notify()
@@ -136,6 +136,7 @@ function bindLive() {
   AuthService.subscribeAuthState(() => {
     hydrateLiveProvider()
   })
+  hydrateLiveProvider()
 }
 
 export function subscribeProviderAuth(listener) {

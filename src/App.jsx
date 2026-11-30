@@ -82,6 +82,8 @@ import {
   isOnboardingDone,
   subscribeAuth,
 } from './data/auth.js'
+import { useLiveBackend } from './lib/env.js'
+import { getAuthState, subscribeAuthState } from './services/auth.service.js'
 import {
   getAdminSettingsRevision,
   isMaintenanceMode,
@@ -165,6 +167,16 @@ function Guard({ children }) {
 }
 
 function HomeEntry() {
+  const live = useLiveBackend()
+  const auth = useSyncExternalStore(subscribeAuthState, getAuthState, getAuthState)
+  useSyncExternalStore(subscribeAuth, getAuthSession, getAuthSession)
+  if (live && !(auth.ready && auth.profileReady)) {
+    return (
+      <div className="ob-page" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh' }}>
+        <p className="muted">Loading…</p>
+      </div>
+    )
+  }
   const session = getAuthSession()
   if (session.loggedIn && isOnboardingDone()) return <Home />
   if (!session.languageChosen) return <Navigate to="/splash" replace />

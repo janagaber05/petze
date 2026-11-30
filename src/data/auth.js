@@ -77,19 +77,24 @@ function applyLiveSession(profile, user) {
   return session
 }
 
+function syncLiveFromAuth() {
+  const { user, profile, ready, profileReady } = AuthService.getAuthState()
+  if (!ready || !profileReady) return
+  if (!user) {
+    session = { ...defaultSession, knownPhones: session.knownPhones || [] }
+    notify()
+    return
+  }
+  applyLiveSession(profile, user)
+}
+
 function bindLiveAuth() {
   if (liveBound || !useLiveBackend()) return
   liveBound = true
   AuthService.subscribeAuthState(() => {
-    const { user, profile, ready } = AuthService.getAuthState()
-    if (!ready) return
-    if (!user) {
-      session = { ...defaultSession, knownPhones: session.knownPhones || [] }
-      notify()
-      return
-    }
-    applyLiveSession(profile, user)
+    syncLiveFromAuth()
   })
+  syncLiveFromAuth()
 }
 
 export function subscribeAuth(listener) {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
   getResumeOnboardingPath,
@@ -8,27 +8,16 @@ import {
   subscribeAuth,
 } from '../data/auth.js'
 import { useLiveBackend } from '../lib/env.js'
-import { getAuthState, isAuthReady, subscribeAuthState } from '../services/auth.service.js'
+import { getAuthState, subscribeAuthState } from '../services/auth.service.js'
 
 export default function RequireAuth({ children }) {
   const location = useLocation()
   useSyncExternalStore(subscribeAuth, getAuthSession, getAuthSession)
   const live = useLiveBackend()
-  const [ready, setReady] = useState(!live)
+  const auth = useSyncExternalStore(subscribeAuthState, getAuthState, getAuthState)
+  const hydrated = !live || (auth.ready && auth.profileReady)
 
-  useEffect(() => {
-    if (!live) {
-      setReady(true)
-      return undefined
-    }
-    const unsub = subscribeAuthState(() => {
-      if (isAuthReady()) setReady(true)
-    })
-    if (isAuthReady()) setReady(true)
-    return unsub
-  }, [live])
-
-  if (!ready) {
+  if (!hydrated) {
     return (
       <div className="ob-page" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh' }}>
         <p className="muted">Loading…</p>
@@ -37,8 +26,7 @@ export default function RequireAuth({ children }) {
   }
 
   if (live) {
-    const { user } = getAuthState()
-    if (!user) {
+    if (!auth.user) {
       return (
         <Navigate
           to="/auth/phone"

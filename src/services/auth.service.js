@@ -29,12 +29,22 @@ import { getSupabase } from '../lib/supabase.js'
 
 const listeners = new Set()
 
-/** @type {{ session: Session | null, user: User | null, profile: ProfileRow | null, ready: boolean }} */
+/**
+ * @type {{
+ *   session: Session | null,
+ *   user: User | null,
+ *   profile: ProfileRow | null,
+ *   ready: boolean,
+ *   profileReady: boolean,
+ * }}
+ */
 let state = {
   session: null,
   user: null,
   profile: null,
   ready: false,
+  /** False while a profile fetch is in flight; true after resolve/fail or when signed out. */
+  profileReady: false,
 }
 
 let subscribed = false
@@ -62,6 +72,11 @@ export function isAuthReady() {
   return state.ready
 }
 
+/** Session hydrated and profile fetch finished (or no user). */
+export function isAuthHydrated() {
+  return state.ready && state.profileReady
+}
+
 function setState(patch) {
   state = { ...state, ...patch }
   notify()
@@ -74,27 +89,62 @@ function ensureAuthListener() {
 
   supabase.auth.getSession().then(async ({ data }) => {
     const session = data.session ?? null
-    const profile = session?.user ? await fetchProfile(session.user.id).catch(() => null) : null
-    setState({ session, user: session?.user ?? null, profile, ready: true })
+    if (!session?.user) {
+      setState({
+        session: null,
+        user: null,
+        profile: null,
+        ready: true,
+        profileReady: true,
+      })
+      return
+    }
+    const profile = await fetchProfile(session.user.id).catch(() => null)
+    setState({
+      session,
+      user: session.user,
+      profile,
+      ready: true,
+      profileReady: true,
+    })
   })
 
   // Do not await Supabase calls inside onAuthStateChange — known deadlock with the client lock.
   supabase.auth.onAuthStateChange((_event, session) => {
+    if (!session?.user) {
+      setState({
+        session: null,
+        user: null,
+        profile: null,
+        ready: true,
+        profileReady: true,
+      })
+      return
+    }
+
+    const userId = session.user.id
+    const prev = getAuthState()
+    const keepProfile =
+      prev.user?.id === userId && prev.profileReady
+
     setState({
       session,
-      user: session?.user ?? null,
+      user: session.user,
       ready: true,
-      ...(session?.user ? {} : { profile: null }),
+      profileReady: keepProfile,
     })
-    if (!session?.user) return
-    const userId = session.user.id
+
     setTimeout(() => {
       fetchProfile(userId)
         .then((profile) => {
-          if (getAuthState().user?.id === userId) setState({ profile })
+          if (getAuthState().user?.id === userId) {
+            setState({ profile, profileReady: true })
+          }
         })
         .catch(() => {
-          if (getAuthState().user?.id === userId) setState({ profile: null })
+          if (getAuthState().user?.id === userId) {
+            setState({ profile: null, profileReady: true })
+          }
         })
     }, 0)
   })
@@ -151,6 +201,7 @@ export async function verifyPhoneOtp(localOrE164, token) {
     user: data.session.user,
     profile,
     ready: true,
+    profileReady: true,
   })
   return { ok: true, session: data.session, profile }
 }
@@ -177,6 +228,7 @@ export async function signUpWithEmail({ email, password, metadata = {} }) {
       user: data.user,
       profile,
       ready: true,
+      profileReady: true,
     })
   }
   return { ok: true, user: data.user, session: data.session, profile }
@@ -200,6 +252,7 @@ export async function signInWithEmail({ email, password }) {
     user: data.session.user,
     profile,
     ready: true,
+    profileReady: true,
   })
   return { ok: true, session: data.session, profile }
 }
@@ -207,7 +260,13 @@ export async function signInWithEmail({ email, password }) {
 export async function signOut() {
   const supabase = getSupabase()
   await supabase.auth.signOut()
-  setState({ session: null, user: null, profile: null, ready: true })
+  setState({
+    session: null,
+    user: null,
+    profile: null,
+    ready: true,
+    profileReady: true,
+  })
 }
 
 /**

@@ -1,3 +1,4 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -21,9 +22,21 @@ import {
   UploadIcon,
   VerifiedIcon,
 } from '../components/Icons.jsx'
-import { getPet, petOwner, pets } from '../data/pets.js'
+import {
+  addDocument,
+  addMedicalHistory,
+  addVaccination,
+  addWeight,
+  fetchPet,
+  fetchPetOwner,
+  fetchPetSummaries,
+  petQueryKey,
+  petRouteId,
+  petsQueryKey,
+} from '../data/pets.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { shareContent } from '../utils/share.js'
 import { formatAge, formatGender } from '../utils/localeFormat.js'
 import { formatBreed } from '../data/breeds.js'
@@ -116,8 +129,8 @@ function WeightChart({ points }) {
     <svg className="weight-chart" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       <path d={area} className="weight-area" />
       <path d={line} className="weight-line" fill="none" />
-      {coords.map((c) => (
-        <circle key={c.month} cx={c.x} cy={c.y} r="3.2" className="weight-dot" />
+      {coords.map((c, i) => (
+        <circle key={c.id || `${c.month}-${i}`} cx={c.x} cy={c.y} r="3.2" className="weight-dot" />
       ))}
     </svg>
   )
@@ -129,7 +142,23 @@ function PetProfile() {
   const { showToast } = useToast()
   const { t, locale } = useLocale()
   const location = useLocation()
-  const pet = getPet(id)
+  const live = useLiveBackend()
+  const petQuery = useQuery({
+    queryKey: petQueryKey(id),
+    queryFn: () => fetchPet(id, locale),
+    enabled: Boolean(id),
+  })
+  const listQuery = useQuery({
+    queryKey: petsQueryKey,
+    queryFn: () => fetchPetSummaries(locale),
+  })
+  const ownerQuery = useQuery({
+    queryKey: ['pet-owner'],
+    queryFn: fetchPetOwner,
+  })
+  const pet = petQuery.data
+  const pets = listQuery.data || []
+  const owner = ownerQuery.data
   const initialTab =
     location.state?.tab === 'health' || location.state?.tab === 'documents'
       ? location.state.tab
@@ -150,8 +179,65 @@ function PetProfile() {
   const [docCustomTitle, setDocCustomTitle] = useState('')
   const [docDate, setDocDate] = useState(todayInputValue)
   const [pendingFile, setPendingFile] = useState(null)
+  const [recordForm, setRecordForm] = useState({
+    vaccine: VACCINE_OPTIONS[0],
+    visitType: VISIT_OPTIONS[0],
+    medication: '',
+    dosage: '',
+    weight: '',
+    date: todayInputValue(),
+    endDate: '',
+    nextDue: '',
+    vet: 'Dr. Hana Karim',
+    notes: '',
+  })
+  const [recordError, setRecordError] = useState('')
   const tabsSentinel = useRef(null)
   const fileInputRef = useRef(null)
+
+  const saveRecordMutation = useMutation({
+    mutationFn: async () => {
+      if (!pet) throw new Error('no_pet')
+      if (recordType === 'Vaccine') {
+        return addVaccination(pet.id, {
+          name: recordForm.vaccine === 'Other' ? recordForm.notes || 'Vaccine' : recordForm.vaccine,
+          date: recordForm.date,
+          nextDue: recordForm.nextDue,
+          vet: recordForm.vet,
+          notes: recordForm.notes,
+        })
+      }
+      if (recordType === 'Weight') {
+        return addWeight(pet.id, {
+          weight: recordForm.weight,
+          date: recordForm.date,
+          notes: recordForm.notes,
+        })
+      }
+      if (recordType === 'Vet visit') {
+        return addMedicalHistory(pet.id, {
+          type: recordForm.visitType,
+          date: recordForm.date,
+          vet: recordForm.vet,
+          notes: recordForm.notes,
+        })
+      }
+      return addMedicalHistory(pet.id, {
+        type: 'Medication',
+        date: recordForm.date,
+        vet: recordForm.vet,
+        notes: [recordForm.medication, recordForm.dosage, recordForm.notes].filter(Boolean).join(' — '),
+      })
+    },
+    onSuccess: () => {
+      setRecordSheet(false)
+      setRecordError('')
+      showToast(t('common.saved') || 'Saved')
+    },
+    onError: (err) => {
+      setRecordError(err?.message || 'Could not save')
+    },
+  })
 
   const stateTab = location.state?.tab
   const stateFrom = location.state?.from
@@ -207,8 +293,34 @@ function PetProfile() {
     return [...(extraDocs[pet.id] || []), ...pet.documents]
   }, [extraDocs, pet])
 
+  if (petQuery.isLoading) {
+    return (
+      <div className="pet-profile" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh' }}>
+        <p className="muted">Loading…</p>
+      </div>
+    )
+  }
+
+  if (petQuery.isError) {
+    return (
+      <div className="pet-profile" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh', gap: 12 }}>
+        <p className="muted">Couldn’t load this pet.</p>
+        <button type="button" className="btn btn-primary" onClick={() => petQuery.refetch()}>
+          Retry
+        </button>
+      </div>
+    )
+  }
+
   if (!pet) {
     return <Navigate to="/profile" replace />
+  }
+
+  const petOwner = owner || {
+    name: 'Pet owner',
+    phone: '',
+    avatar: '/photos/avatar.jpg',
+    verified: false,
   }
 
   const hasHealth =
@@ -271,29 +383,66 @@ function PetProfile() {
     })
   }
 
-  function saveUploadedDocument() {
-    if (!pendingFile) return
+  async function saveUploadedDocument() {
+    if (!pendingFile || !pet) return
     const title =
       docTitle === 'Other'
         ? docCustomTitle.trim() || pendingFile.name.replace(/\.[^.]+$/, '')
         : docTitle
-    const nextDoc = {
-      id: `local-${Date.now()}`,
-      title,
-      date: formatDocDate(docDate),
-      type: pendingFile.type,
-      preview: pendingFile.url,
-      local: true,
+    if (live) {
+      try {
+        await addDocument(pet.id, {
+          title,
+          date: docDate,
+          type: pendingFile.type,
+          preview: pendingFile.url,
+          fileUrl: pendingFile.url,
+        })
+        showToast(t('common.saved') || 'Saved')
+      } catch (err) {
+        showToast(err?.message || 'Could not upload')
+        return
+      }
+    } else {
+      const nextDoc = {
+        id: `local-${Date.now()}`,
+        title,
+        date: formatDocDate(docDate),
+        type: pendingFile.type,
+        preview: pendingFile.url,
+        local: true,
+      }
+      setExtraDocs((prev) => ({
+        ...prev,
+        [pet.id]: [nextDoc, ...(prev[pet.id] || [])],
+      }))
+      setPreviewDoc(nextDoc)
     }
-    setExtraDocs((prev) => ({
-      ...prev,
-      [pet.id]: [nextDoc, ...(prev[pet.id] || [])],
-    }))
     setPendingFile(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
     setUploadSheet(false)
     setTab('documents')
-    setPreviewDoc(nextDoc)
+  }
+
+  function openRecordSheet() {
+    setRecordForm({
+      vaccine: VACCINE_OPTIONS[0],
+      visitType: VISIT_OPTIONS[0],
+      medication: '',
+      dosage: '',
+      weight: '',
+      date: todayInputValue(),
+      endDate: '',
+      nextDue: '',
+      vet: 'Dr. Hana Karim',
+      notes: '',
+    })
+    setRecordError('')
+    setRecordSheet(true)
+  }
+
+  function updateRecord(field, value) {
+    setRecordForm((prev) => ({ ...prev, [field]: value }))
   }
 
   return (
@@ -316,7 +465,7 @@ function PetProfile() {
               <ShareIcon />
             </button>
             <Link
-              to={`/pets/${pet.id}/edit`}
+              to={`/pets/${petRouteId(pet)}/edit`}
               state={location.state}
               className="icon-button glass-btn"
               aria-label="Edit pet"
@@ -330,7 +479,7 @@ function PetProfile() {
           {pets.map((item) => (
             <Link
               key={item.id}
-              to={`/pets/${item.id}`}
+              to={`/pets/${petRouteId(item)}`}
               replace
               state={location.state}
               className={`pet-switch-avatar${item.id === pet.id ? ' on' : ''}`}
@@ -576,7 +725,7 @@ function PetProfile() {
               <p className="caption">
                 Track vaccines, visits, and weight for {pet.name} in one place.
               </p>
-              <button type="button" className="btn btn-primary" onClick={() => setRecordSheet(true)}>
+              <button type="button" className="btn btn-primary" onClick={openRecordSheet}>
                 Add first record
               </button>
             </section>
@@ -612,7 +761,7 @@ function PetProfile() {
       </div>
 
       {tab === 'health' ? (
-        <button type="button" className="fab-add" onClick={() => setRecordSheet(true)}>
+        <button type="button" className="fab-add" onClick={openRecordSheet}>
           <PlusIcon />
           Add record
         </button>
@@ -642,7 +791,10 @@ function PetProfile() {
         {RECORD_META[recordType].fields.includes('vaccine') ? (
           <label className="sheet-field">
             <span className="caption">Vaccine</span>
-            <select defaultValue="Rabies" key={`vaccine-${recordType}`}>
+            <select
+              value={recordForm.vaccine}
+              onChange={(e) => updateRecord('vaccine', e.target.value)}
+            >
               {VACCINE_OPTIONS.map((option) => (
                 <option key={option} value={option}>
                   {option}
@@ -655,7 +807,10 @@ function PetProfile() {
         {RECORD_META[recordType].fields.includes('visitType') ? (
           <label className="sheet-field">
             <span className="caption">Visit type</span>
-            <select defaultValue="Check-up" key={`visit-${recordType}`}>
+            <select
+              value={recordForm.visitType}
+              onChange={(e) => updateRecord('visitType', e.target.value)}
+            >
               {VISIT_OPTIONS.map((option) => (
                 <option key={option} value={option}>
                   {option}
@@ -669,9 +824,10 @@ function PetProfile() {
           <label className="sheet-field">
             <span className="caption">Medication</span>
             <input
-              key={`med-${recordType}`}
               type="text"
               placeholder="e.g. Apoquel"
+              value={recordForm.medication}
+              onChange={(e) => updateRecord('medication', e.target.value)}
             />
           </label>
         ) : null}
@@ -680,9 +836,10 @@ function PetProfile() {
           <label className="sheet-field">
             <span className="caption">Dosage</span>
             <input
-              key={`dose-${recordType}`}
               type="text"
               placeholder="e.g. 1 tablet daily"
+              value={recordForm.dosage}
+              onChange={(e) => updateRecord('dosage', e.target.value)}
             />
           </label>
         ) : null}
@@ -691,12 +848,13 @@ function PetProfile() {
           <label className="sheet-field">
             <span className="caption">Weight (kg)</span>
             <input
-              key={`weight-${recordType}`}
               type="number"
               inputMode="decimal"
               step="0.1"
               min="0"
-              placeholder={pet.weight.replace(' kg', '')}
+              placeholder={String(pet.weight || '').replace(' kg', '')}
+              value={recordForm.weight}
+              onChange={(e) => updateRecord('weight', e.target.value)}
             />
           </label>
         ) : null}
@@ -706,21 +864,33 @@ function PetProfile() {
             <span className="caption">
               {recordType === 'Medication' ? 'Start date' : 'Date'}
             </span>
-            <input type="date" defaultValue="2025-11-02" key={`date-${recordType}`} />
+            <input
+              type="date"
+              value={recordForm.date}
+              onChange={(e) => updateRecord('date', e.target.value)}
+            />
           </label>
         ) : null}
 
         {RECORD_META[recordType].fields.includes('endDate') ? (
           <label className="sheet-field">
             <span className="caption">End date</span>
-            <input type="date" key={`end-${recordType}`} />
+            <input
+              type="date"
+              value={recordForm.endDate}
+              onChange={(e) => updateRecord('endDate', e.target.value)}
+            />
           </label>
         ) : null}
 
         {RECORD_META[recordType].fields.includes('nextDue') ? (
           <label className="sheet-field">
             <span className="caption">Next due</span>
-            <input type="date" key={`due-${recordType}`} />
+            <input
+              type="date"
+              value={recordForm.nextDue}
+              onChange={(e) => updateRecord('nextDue', e.target.value)}
+            />
           </label>
         ) : null}
 
@@ -730,10 +900,10 @@ function PetProfile() {
               {recordType === 'Medication' ? 'Prescribed by' : 'Vet'}
             </span>
             <input
-              key={`vet-${recordType}`}
               type="text"
               placeholder="Dr. Hana Karim"
-              defaultValue="Dr. Hana Karim"
+              value={recordForm.vet}
+              onChange={(e) => updateRecord('vet', e.target.value)}
             />
           </label>
         ) : null}
@@ -742,13 +912,14 @@ function PetProfile() {
           <label className="sheet-field">
             <span className="caption">Notes</span>
             <textarea
-              key={`notes-${recordType}`}
               rows={3}
               placeholder={
                 recordType === 'Weight'
                   ? 'Optional — how is energy, appetite…'
                   : 'Optional notes'
               }
+              value={recordForm.notes}
+              onChange={(e) => updateRecord('notes', e.target.value)}
             />
           </label>
         ) : null}
@@ -767,11 +938,17 @@ function PetProfile() {
           </button>
         ) : null}
 
+        {recordError ? <p className="muted">{recordError}</p> : null}
+
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => setRecordSheet(false)}
+          disabled={saveRecordMutation.isPending}
+          onClick={() => saveRecordMutation.mutate()}
         >
+          {saveRecordMutation.isPending ? (
+            <span className="btn-spinner" aria-hidden="true" />
+          ) : null}
           {RECORD_META[recordType].save}
         </button>
       </BottomSheet>

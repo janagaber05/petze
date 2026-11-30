@@ -845,6 +845,12 @@ export function deleteMyReview(id) {
   return getMyReviews()
 }
 
+/** Prefer getMyPets() — live mode is async/cache-backed. */
+export function getMyPets() {
+  return getPetSummaries()
+}
+
+/** @deprecated sync snapshot; use getMyPets() / useQuery(['pets']) in live mode */
 export const myPets = getPetSummaries()
 
 export const activityRows = [

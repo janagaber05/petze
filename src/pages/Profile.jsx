@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -42,11 +43,18 @@ import {
   businessPromo,
   fullName,
   getAccountRows,
+  getMyPets,
   getProfile,
-  myPets,
   subscribeProfile,
   supportRows,
 } from '../data/profile.js'
+import {
+  fetchPetSummaries,
+  petRouteId,
+  petsQueryKey,
+} from '../data/pets.js'
+import { useLiveBackend } from '../lib/env.js'
+import { formatAge } from '../utils/localeFormat.js'
 import './Profile.css'
 
 function getLoggedInSnap() {
@@ -93,6 +101,14 @@ function Profile() {
   const [notificationsOn, setNotificationsOn] = useState(true)
   const [avatarSheet, setAvatarSheet] = useState(false)
   const [logoutSheet, setLogoutSheet] = useState(false)
+  const live = useLiveBackend()
+  const petsQuery = useQuery({
+    queryKey: petsQueryKey,
+    queryFn: () => fetchPetSummaries(locale),
+    enabled: loggedIn,
+    initialData: live ? undefined : getMyPets(),
+  })
+  const myPets = petsQuery.data || []
   const displayName =
     [session.firstName, session.lastName].filter(Boolean).join(' ') || fullName(profileUser)
 
@@ -220,48 +236,59 @@ function Profile() {
               className="text-link"
               onClick={() => {
                 if (myPets[0]) {
-                  navigate(`/pets/${myPets[0].id}`, { state: { from: '/profile' } })
+                  navigate(`/pets/${petRouteId(myPets[0])}`, { state: { from: '/profile' } })
                 }
               }}
             >
               {t('profile.manage')}
             </button>
           </div>
-          <div className="pets-row">
-            {myPets.map((pet) => (
+          {petsQuery.isLoading ? (
+            <p className="muted">Loading…</p>
+          ) : petsQuery.isError ? (
+            <p className="muted">Couldn’t load pets. Pull to refresh or try again.</p>
+          ) : (
+            <div className="pets-row">
+              {myPets.map((pet) => {
+                const ageLabel = formatAge(pet.ageMonths, locale) || pet.age || ''
+                return (
+                  <button
+                    key={pet.id}
+                    type="button"
+                    className="pet-mini card"
+                    aria-label={`${pet.name}, ${pet.breed}, ${ageLabel}`}
+                    onClick={() =>
+                      navigate(`/pets/${petRouteId(pet)}`, { state: { from: '/profile' } })
+                    }
+                  >
+                    <img src={pet.photo} alt="" className="pet-mini-photo" />
+                    <div className="pet-mini-copy">
+                      <h3>{pet.name}</h3>
+                      <p className="caption">
+                        {pet.breed} · {ageLabel}
+                      </p>
+                      {pet.vaccinesOk ? (
+                        <span className="vaccine-ok">
+                          <span className="vaccine-dot" aria-hidden="true" />
+                          {t('profile.vaccinesOk')}
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                )
+              })}
               <button
-                key={pet.id}
                 type="button"
-                className="pet-mini card"
-                aria-label={`${pet.name}, ${pet.breed}, ${pet.age}`}
-                onClick={() => navigate(`/pets/${pet.id}`, { state: { from: '/profile' } })}
+                className="pet-add"
+                onClick={() => navigate('/pets/new', { state: { from: '/profile' } })}
               >
-                <img src={pet.photo} alt="" className="pet-mini-photo" />
-                <div className="pet-mini-copy">
-                  <h3>{pet.name}</h3>
-                  <p className="caption">
-                    {pet.breed} · {pet.age}
-                  </p>
-                  {pet.vaccinesOk ? (
-                    <span className="vaccine-ok">
-                      <span className="vaccine-dot" aria-hidden="true" />
-                      {t('profile.vaccinesOk')}
-                    </span>
-                  ) : null}
-                </div>
+                <span className="pet-add-icon" aria-hidden="true">
+                  <PlusIcon />
+                </span>
+                {t('profile.addPet')}
               </button>
-            ))}
-            <button
-              type="button"
-              className="pet-add"
-              onClick={() => navigate('/pets/new', { state: { from: '/profile' } })}
-            >
-              <span className="pet-add-icon" aria-hidden="true">
-                <PlusIcon />
-              </span>
-              {t('profile.addPet')}
-            </button>
-          </div>
+            </div>
+          )}
         </section>
       ) : null}
 

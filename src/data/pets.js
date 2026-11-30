@@ -1,3 +1,10 @@
+/**
+ * Pets facade — mock seeds (default) or live Pet Profile Hub via pets.service.
+ */
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as PetsService from '../services/pets.service.js'
+
 export const petOwner = {
   name: 'Jana Gaber',
   phone: '+20 114 112 0002',
@@ -137,11 +144,32 @@ export const pets = [
   },
 ]
 
+export const petsQueryKey = ['pets']
+export const petQueryKey = (id) => ['pet', id]
+
+export function petRouteId(pet) {
+  if (!pet) return ''
+  return pet.slug || pet.id
+}
+
+/** Sync mock lookup; live callers should use fetchPet / useQuery. */
 export function getPet(id) {
+  if (useLiveBackend()) {
+    const cached =
+      queryClient.getQueryData(petQueryKey(id)) ||
+      (queryClient.getQueryData(petsQueryKey) || []).find(
+        (p) => p.id === id || p.slug === id,
+      )
+    if (cached && cached.vaccinations) return cached
+    return null
+  }
   return pets.find((pet) => pet.id === id) || null
 }
 
 export function getPetSummaries() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(petsQueryKey) || []
+  }
   return pets.map((pet) => ({
     id: pet.id,
     name: pet.name,
@@ -153,4 +181,123 @@ export function getPetSummaries() {
     vaccinesOk:
       pet.vaccinations.length > 0 && pet.vaccinations.every((v) => v.status === 'done'),
   }))
+}
+
+export async function fetchPetSummaries(locale = 'en') {
+  if (!useLiveBackend()) return getPetSummaries()
+  return PetsService.listMyPets({ locale })
+}
+
+export async function fetchPet(id, locale = 'en') {
+  if (!useLiveBackend()) return getPet(id)
+  return PetsService.getPet(id, { locale })
+}
+
+export async function fetchPetOwner() {
+  if (!useLiveBackend()) return petOwner
+  return PetsService.getPetOwnerCard()
+}
+
+export async function createPet(input) {
+  if (!useLiveBackend()) {
+    const id = String(input.name || 'pet')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+    const pet = {
+      id,
+      slug: id,
+      name: input.name,
+      breed: input.breed || '',
+      gender: input.gender || 'Female',
+      ageMonths: 0,
+      weight: input.weight ? `${input.weight} kg` : '',
+      microchip: Boolean(input.microchip),
+      microchipNo: input.microchipNo || '',
+      birthday: input.birthday || '',
+      color: input.color || '',
+      neutered: Boolean(input.neutered),
+      photo: input.photo || '',
+      avatar: input.photo || '',
+      bio: input.bio || '',
+      personality: [],
+      allergies: input.allergies || [],
+      conditions: [],
+      nextUp: null,
+      vaccinations: [],
+      weights: [],
+      history: [],
+      documents: [],
+    }
+    pets.push(pet)
+    return pet
+  }
+  const pet = await PetsService.createPet(input)
+  await invalidatePets(pet)
+  return pet
+}
+
+export async function updatePet(id, patch) {
+  if (!useLiveBackend()) {
+    const pet = getPet(id)
+    if (!pet) throw new Error('pet_not_found')
+    Object.assign(pet, patch)
+    if (patch.weight != null && !String(patch.weight).includes('kg')) {
+      pet.weight = `${patch.weight} kg`
+    }
+    return pet
+  }
+  const pet = await PetsService.updatePet(id, patch)
+  await invalidatePets(pet)
+  return pet
+}
+
+export async function deletePet(id) {
+  if (!useLiveBackend()) {
+    const idx = pets.findIndex((p) => p.id === id)
+    if (idx >= 0) pets.splice(idx, 1)
+    return { ok: true }
+  }
+  const result = await PetsService.deletePet(id)
+  await queryClient.invalidateQueries({ queryKey: petsQueryKey })
+  await queryClient.removeQueries({ queryKey: petQueryKey(id) })
+  return result
+}
+
+export async function addVaccination(petId, input) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.addVaccination(petId, input)
+  await invalidatePetId(petId)
+  return row
+}
+
+export async function addWeight(petId, input) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.addWeight(petId, input)
+  await invalidatePetId(petId)
+  return row
+}
+
+export async function addMedicalHistory(petId, input) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.addMedicalHistory(petId, input)
+  await invalidatePetId(petId)
+  return row
+}
+
+export async function addDocument(petId, input) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.addDocument(petId, input)
+  await invalidatePetId(petId)
+  return row
+}
+
+async function invalidatePetId(petId) {
+  await queryClient.invalidateQueries({ queryKey: petsQueryKey })
+  await queryClient.invalidateQueries({ queryKey: petQueryKey(petId) })
+}
+
+async function invalidatePets(pet) {
+  await queryClient.invalidateQueries({ queryKey: petsQueryKey })
+  if (pet?.id) await queryClient.invalidateQueries({ queryKey: petQueryKey(pet.id) })
+  if (pet?.slug) await queryClient.invalidateQueries({ queryKey: petQueryKey(pet.slug) })
 }

@@ -1,4 +1,5 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BackIcon,
@@ -20,9 +21,17 @@ import {
   subscribeAuth,
   updateAuthDraft,
 } from '../data/auth.js'
-import { getPet } from '../data/pets.js'
+import {
+  createPet,
+  deletePet,
+  fetchPet,
+  petQueryKey,
+  petRouteId,
+  updatePet,
+} from '../data/pets.js'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import SubHeader from '../components/SubHeader.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import './PetEdit.css'
 import './Onboarding.css'
 
@@ -72,8 +81,14 @@ function PetEdit() {
   const [params] = useSearchParams()
   const onboarding = params.get('onboarding') === '1' || Boolean(location.state?.onboarding)
   const draft = useSyncExternalStore(subscribeAuth, getDraftSnap, getDraftSnap)
-  const existing = id ? getPet(id) : null
-  const isEdit = Boolean(existing)
+  const live = useLiveBackend()
+  const petQuery = useQuery({
+    queryKey: petQueryKey(id || 'new'),
+    queryFn: () => fetchPet(id),
+    enabled: Boolean(id) && !onboarding,
+  })
+  const existing = id ? petQuery.data : null
+  const isEdit = Boolean(id)
 
   const initial = useMemo(() => {
     if (!existing) return emptyForm
@@ -83,7 +98,7 @@ function PetEdit() {
       gender: existing.gender,
       birthday: existing.birthday,
       color: existing.color,
-      weight: existing.weight.replace(' kg', ''),
+      weight: String(existing.weight || '').replace(' kg', ''),
       microchip: existing.microchip,
       microchipNo: existing.microchipNo,
       neutered: existing.neutered,
@@ -92,7 +107,7 @@ function PetEdit() {
     }
   }, [existing])
 
-  const [form, setForm] = useState(initial)
+  const [form, setForm] = useState(emptyForm)
   const [obForm, setObForm] = useState(() => ({
     ...emptyOnboarding,
     ...(draft.pet || {}),
@@ -101,6 +116,29 @@ function PetEdit() {
   const [success, setSuccess] = useState(false)
   const [breedOpen, setBreedOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  useEffect(() => {
+    if (existing) setForm(initial)
+  }, [existing, initial])
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      if (isEdit) return updatePet(id, form)
+      return createPet(form)
+    },
+    onSuccess: (pet) => {
+      const rid = petRouteId(pet) || id || pet?.id
+      navigate(rid ? `/pets/${rid}` : '/profile', { state: location.state, replace: true })
+    },
+    onError: (err) => setFormError(err?.message || 'Could not save'),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deletePet(id),
+    onSuccess: () => navigate('/profile', { replace: true }),
+    onError: (err) => setFormError(err?.message || 'Could not delete'),
+  })
 
   if (!isLoggedIn()) {
     return (
@@ -110,6 +148,29 @@ function PetEdit() {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     )
+  }
+
+  if (id && petQuery.isLoading) {
+    return (
+      <div className="pet-edit" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh' }}>
+        <p className="muted">Loading…</p>
+      </div>
+    )
+  }
+
+  if (id && petQuery.isError) {
+    return (
+      <div className="pet-edit" style={{ display: 'grid', placeItems: 'center', minHeight: '40vh', gap: 12 }}>
+        <p className="muted">Couldn’t load this pet.</p>
+        <button type="button" className="btn btn-primary" onClick={() => petQuery.refetch()}>
+          Retry
+        </button>
+      </div>
+    )
+  }
+
+  if (id && !existing && !petQuery.isLoading) {
+    return <Navigate to="/profile" replace />
   }
 
   function update(field, value) {
@@ -126,11 +187,16 @@ function PetEdit() {
 
   function onSubmit(event) {
     event.preventDefault()
-    if (isEdit) {
+    setFormError('')
+    if (!live && !isEdit) {
+      navigate('/profile')
+      return
+    }
+    if (!live && isEdit) {
       navigate(`/pets/${id}`, { state: location.state, replace: true })
       return
     }
-    navigate('/profile')
+    saveMutation.mutate()
   }
 
   function goBack() {
@@ -164,18 +230,35 @@ function PetEdit() {
     navigate('/', { replace: true })
   }
 
-  function continueOb() {
+  async function continueOb() {
     if (step === 1 && !obForm.name.trim()) return
     if (step < 3) {
       setStep((value) => value + 1)
       return
     }
     setLoading(true)
-    window.setTimeout(() => {
-      updateAuthDraft({ pet: obForm })
-      setLoading(false)
+    updateAuthDraft({ pet: obForm })
+    try {
+      if (live) {
+        await createPet({
+          name: obForm.name,
+          breed: obForm.breed,
+          gender: obForm.gender,
+          birthday: obForm.birthday,
+          weight: obForm.weight,
+          photo: obForm.photo,
+          microchip: obForm.microchip,
+          neutered: obForm.neutered,
+          speciesKey: obForm.type || 'dog',
+          allergies: obForm.allergies,
+        })
+      }
       setSuccess(true)
-    }, 450)
+    } catch (err) {
+      setFormError(err?.message || 'Could not save pet')
+    } finally {
+      setLoading(false)
+    }
   }
 
   function toggleAllergy(chip) {
@@ -610,9 +693,30 @@ function PetEdit() {
           />
         </label>
 
-        <button type="submit" className="btn btn-primary pet-edit-save">
+        {formError ? <p className="muted">{formError}</p> : null}
+
+        <button
+          type="submit"
+          className="btn btn-primary pet-edit-save"
+          disabled={saveMutation.isPending}
+        >
+          {saveMutation.isPending ? <span className="btn-spinner" aria-hidden="true" /> : null}
           {isEdit ? 'Save changes' : 'Add pet'}
         </button>
+
+        {isEdit && live ? (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={deleteMutation.isPending}
+            onClick={() => {
+              if (window.confirm(`Delete ${form.name || 'this pet'}?`)) deleteMutation.mutate()
+            }}
+          >
+            {deleteMutation.isPending ? <span className="btn-spinner" aria-hidden="true" /> : null}
+            Delete pet
+          </button>
+        ) : null}
       </form>
     </div>
   )

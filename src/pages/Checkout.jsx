@@ -1,4 +1,5 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import {
@@ -38,7 +39,7 @@ function checkoutAddressLine(entry, locale, tOr) {
   return entry.line1 || entry.line || ''
 }
 import { placeSharedOrder, isAddressInDeliveryArea } from '../data/orderBridge.js'
-import { getPetSummaries } from '../data/pets.js'
+import { fetchPetSummaries, getPetSummaries, petsQueryKey } from '../data/pets.js'
 import { addPaymentCard, saveAddress, subscribeProfile } from '../data/profile.js'
 import {
   cartTotals,
@@ -70,7 +71,12 @@ function Checkout() {
     getCheckoutPaymentMethods,
   )
   const store = cart.storeId ? getStore(cart.storeId) : null
-  const pets = getPetSummaries()
+  const petsQuery = useQuery({
+    queryKey: petsQueryKey,
+    queryFn: () => fetchPetSummaries(locale),
+    initialData: getPetSummaries(),
+  })
+  const pets = petsQuery.data || []
 
   const [addressId, setAddressId] = useState(() => getCheckoutAddresses()[0]?.id || null)
   const [paymentId, setPaymentId] = useState(
@@ -106,6 +112,10 @@ function Checkout() {
   const [success, setSuccess] = useState(null)
   const [rxPetId, setRxPetId] = useState(() => getPetSummaries()?.[0]?.id || '')
   const [rxImage, setRxImage] = useState('')
+
+  useEffect(() => {
+    if (!rxPetId && pets[0]?.id) setRxPetId(pets[0].id)
+  }, [pets, rxPetId])
 
   const address = addresses.find((entry) => entry.id === addressId) || addresses[0] || null
   const payment = payments.find((entry) => entry.id === paymentId) || null
@@ -356,6 +366,8 @@ function Checkout() {
           ) : null}
           <label>
             <span className="caption">{t('checkout.rxPet')}</span>
+            {petsQuery.isLoading ? <p className="muted">Loading…</p> : null}
+            {petsQuery.isError ? <p className="muted">Couldn’t load pets.</p> : null}
             <select value={rxPetId} onChange={(e) => setRxPetId(e.target.value)}>
               {(pets || []).map((pet) => (
                 <option key={pet.id} value={pet.id}>

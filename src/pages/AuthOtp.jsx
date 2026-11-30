@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { BackIcon } from '../components/Icons.jsx'
 import {
-  OTP_CODE,
   getAuthDraft,
   getAuthSession,
   isOnboardingDone,
-  loginWithPhone,
   maskPhoneDisplay,
+  requestCustomerOtp,
   subscribeAuth,
   updateAuthDraft,
+  verifyCustomerOtp,
 } from '../data/auth.js'
 import './Onboarding.css'
 
@@ -54,30 +54,29 @@ function AuthOtp() {
     inputsRef.current[index]?.focus()
   }
 
-  function submitCode(code) {
+  async function submitCode(code) {
     if (submitting.current || code.length < 6) return
     submitting.current = true
     setLoading(true)
     setError(false)
-    window.setTimeout(() => {
-      if (code !== OTP_CODE) {
-        setError(true)
-        setLoading(false)
-        submitting.current = false
-        return
-      }
-      const next = loginWithPhone(phone)
-      updateAuthDraft({ otp: code })
+    const result = await verifyCustomerOtp(phone, code)
+    if (!result.ok) {
+      setError(true)
       setLoading(false)
       submitting.current = false
-      if (next.isExistingUser || next.onboardingDone) {
-        navigate(typeof returnTo === 'string' && returnTo.startsWith('/') ? returnTo : '/', {
-          replace: true,
-        })
-        return
-      }
-      navigate('/auth/name', { replace: true, state: { from: returnTo } })
-    }, 450)
+      return
+    }
+    updateAuthDraft({ otp: code })
+    setLoading(false)
+    submitting.current = false
+    const next = result.session
+    if (next.isExistingUser || next.onboardingDone) {
+      navigate(typeof returnTo === 'string' && returnTo.startsWith('/') ? returnTo : '/', {
+        replace: true,
+      })
+      return
+    }
+    navigate('/auth/name', { replace: true, state: { from: returnTo } })
   }
 
   function updateDigit(index, raw) {
@@ -109,12 +108,13 @@ function AuthOtp() {
     if (pasted.length === 6) submitCode(pasted)
   }
 
-  function resend() {
+  async function resend() {
     if (seconds > 0) return
     setSeconds(RESEND_SECONDS)
     setDigits(Array(6).fill(''))
     setError(false)
     focusAt(0)
+    await requestCustomerOtp(phone)
   }
 
   return (

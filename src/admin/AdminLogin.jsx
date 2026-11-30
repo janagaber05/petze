@@ -29,22 +29,28 @@ function AdminLogin() {
     return <Navigate to={location.state?.from || '/admin'} replace />
   }
 
-  function onPassword(e) {
+  async function onPassword(e) {
     e.preventDefault()
-    const result = adminLogin({ email, password, remember })
+    setError('')
+    const result = await adminLogin({ email, password, remember })
     if (!result.ok) {
       setError(t('admin.login.invalid'))
       return
     }
+    // Live: email/password is enough; mock still does OTP step
+    if (result.liveSignedIn) {
+      navigate(location.state?.from || '/admin', { replace: true })
+      return
+    }
     const otpResult = adminRequestOtp(email)
     setHint(t('admin.login.otpSent', { code: otpResult.demoCode }))
-    setError('')
     setStep('otp')
   }
 
-  function onOtp(e) {
+  async function onOtp(e) {
     e.preventDefault()
-    const result = adminVerifyOtp({ code: otp, remember })
+    setError('')
+    const result = await adminVerifyOtp({ code: otp, remember })
     if (!result.ok) {
       setError(t('admin.login.otpInvalid'))
       return

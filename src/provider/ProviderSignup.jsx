@@ -24,10 +24,12 @@ function ProviderSignup() {
     contactName: '',
     phone: '',
     email: '',
+    password: '',
     area: 'Maadi',
     address: '',
     docs: {},
   })
+  const [submitting, setSubmitting] = useState(false)
 
   function patch(p) {
     setForm((f) => ({ ...f, ...p }))
@@ -45,6 +47,10 @@ function ProviderSignup() {
       if (!form.contactName.trim()) next.contactName = t('provider.signup.errors.contactName')
       if (!String(form.phone || '').replace(/\D/g, '').length) {
         next.phone = t('provider.signup.errors.phone')
+      }
+      if (!String(form.email || '').includes('@')) next.email = t('provider.signup.errors.email') || 'Email required'
+      if (String(form.password || '').length < 6) {
+        next.password = t('provider.signup.errors.password') || 'Password min 6 characters'
       }
     }
     if (s === 2) {
@@ -65,7 +71,9 @@ function ProviderSignup() {
       return (
         Boolean(form.businessName.trim()) &&
         Boolean(form.contactName.trim()) &&
-        Boolean(String(form.phone || '').replace(/\D/g, '').length)
+        Boolean(String(form.phone || '').replace(/\D/g, '').length) &&
+        String(form.email || '').includes('@') &&
+        String(form.password || '').length >= 6
       )
     }
     if (s === 2) return Boolean(form.address.trim()) && Boolean(form.area.trim())
@@ -76,6 +84,8 @@ function ProviderSignup() {
         Boolean(form.businessName.trim()) &&
         Boolean(form.contactName.trim()) &&
         Boolean(String(form.phone || '').replace(/\D/g, '').length) &&
+        String(form.email || '').includes('@') &&
+        String(form.password || '').length >= 6 &&
         Boolean(form.address.trim()) &&
         requiredDocs.every((id) => form.docs[id])
       )
@@ -95,10 +105,19 @@ function ProviderSignup() {
     else setStep((s) => s - 1)
   }
 
-  function submit() {
-    if (!validateStep(4) || !isStepValid(4)) return
-    providerCompleteSignup(form)
-    navigate('/provider/verification', { replace: true })
+  async function submit() {
+    if (!validateStep(4) || !isStepValid(4) || submitting) return
+    setSubmitting(true)
+    try {
+      const result = await providerCompleteSignup(form)
+      if (!result?.ok) {
+        setErrors({ submit: result?.error || 'signup_failed' })
+        return
+      }
+      navigate('/provider/verification', { replace: true })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const continueEnabled = isStepValid(step)
@@ -163,7 +182,24 @@ function ProviderSignup() {
               </label>
               <label>
                 {t('provider.signup.email')}
-                <input value={form.email} onChange={(e) => patch({ email: e.target.value })} />
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => patch({ email: e.target.value })}
+                  aria-invalid={Boolean(errors.email)}
+                />
+                {errors.email ? <em className="vs-field-error">{errors.email}</em> : null}
+              </label>
+              <label>
+                <span>{t('provider.signup.password') || 'Password'}</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => patch({ password: e.target.value })}
+                  aria-invalid={Boolean(errors.password)}
+                />
+                {errors.password ? <em className="vs-field-error">{errors.password}</em> : null}
               </label>
             </>
           ) : null}
@@ -237,6 +273,7 @@ function ProviderSignup() {
                 {form.address}, {form.area}
               </p>
               <p className="muted">{t('provider.signup.reviewNote')}</p>
+              {errors.submit ? <p className="vs-error">{errors.submit}</p> : null}
             </div>
           ) : null}
 
@@ -258,7 +295,7 @@ function ProviderSignup() {
                 type="button"
                 className="btn btn-primary"
                 onClick={submit}
-                disabled={!submitEnabled}
+                disabled={!submitEnabled || submitting}
               >
                 {t('provider.signup.submit')}
               </button>

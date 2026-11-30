@@ -33,9 +33,10 @@ function ProviderLogin() {
     return <Navigate to={location.state?.from || '/provider'} replace />
   }
 
-  function onPasswordSubmit(e) {
+  async function onPasswordSubmit(e) {
     e.preventDefault()
-    const result = providerLogin({ identifier, password, remember })
+    setError('')
+    const result = await providerLogin({ identifier, password, remember })
     if (!result.ok) {
       setError(t('provider.login.invalid'))
       return
@@ -43,21 +44,26 @@ function ProviderLogin() {
     navigate(location.state?.from || '/provider', { replace: true })
   }
 
-  function onRequestOtp(e) {
+  async function onRequestOtp(e) {
     e.preventDefault()
-    const result = providerRequestOtp(identifier)
+    setError('')
+    const result = await providerRequestOtp(identifier)
     if (!result.ok) {
       setError(t('provider.login.invalid'))
       return
     }
+    if (result.skipped) {
+      navigate(location.state?.from || '/provider', { replace: true })
+      return
+    }
     setHint(t('provider.login.otpSent', { code: result.demoCode }))
-    setError('')
     setMode('otp-verify')
   }
 
-  function onVerifyOtp(e) {
+  async function onVerifyOtp(e) {
     e.preventDefault()
-    const result = providerVerifyOtp({ code: otp, remember })
+    setError('')
+    const result = await providerVerifyOtp({ code: otp, remember })
     if (!result.ok) {
       setError(t('provider.login.otpInvalid'))
       return

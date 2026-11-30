@@ -1,3 +1,11 @@
+/**
+ * Customer auth facade.
+ * VITE_USE_MOCK=true → localStorage demo (unchanged).
+ * Live → Supabase phone OTP via src/services/auth.service.js
+ */
+import { useLiveBackend } from '../lib/env.js'
+import * as AuthService from '../services/auth.service.js'
+
 const STORAGE_KEY = 'petze.auth'
 const DRAFT_KEY = 'petze.auth.draft'
 const listeners = new Set()
@@ -51,13 +59,42 @@ function writeJson(key, value) {
 
 let session = readJson(STORAGE_KEY, defaultSession)
 let draft = readJson(DRAFT_KEY, defaultDraft)
+let liveBound = false
 
 function notify() {
   listeners.forEach((listener) => listener())
 }
 
+function applyLiveSession(profile, user) {
+  const mapped = AuthService.profileToCustomerSession(profile, user)
+  session = {
+    ...defaultSession,
+    ...mapped,
+    knownPhones: session.knownPhones || [],
+  }
+  // Live session lives in Supabase; don't persist mock storage as source of truth
+  notify()
+  return session
+}
+
+function bindLiveAuth() {
+  if (liveBound || !useLiveBackend()) return
+  liveBound = true
+  AuthService.subscribeAuthState(() => {
+    const { user, profile, ready } = AuthService.getAuthState()
+    if (!ready) return
+    if (!user) {
+      session = { ...defaultSession, knownPhones: session.knownPhones || [] }
+      notify()
+      return
+    }
+    applyLiveSession(profile, user)
+  })
+}
+
 export function subscribeAuth(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) bindLiveAuth()
   return () => listeners.delete(listener)
 }
 
@@ -79,7 +116,7 @@ export function isOnboardingDone() {
 
 export function updateAuthSession(patch) {
   session = { ...session, ...patch }
-  writeJson(STORAGE_KEY, session)
+  if (!useLiveBackend()) writeJson(STORAGE_KEY, session)
   notify()
   return session
 }
@@ -122,6 +159,16 @@ export function maskPhoneDisplay(local) {
   return `+20 ${normalized.slice(1, 4)} *** ${normalized.slice(7)}`
 }
 
+/** Send SMS OTP (live) or no-op success (mock). */
+export async function requestCustomerOtp(localPhone) {
+  const phone = normalizeEgyptPhone(localPhone)
+  if (!isValidEgyptPhone(phone)) return { ok: false, error: 'invalid' }
+  updateAuthDraft({ phoneLocal: phone })
+  if (!useLiveBackend()) return { ok: true, demoCode: OTP_CODE }
+  return AuthService.requestPhoneOtp(phone)
+}
+
+/** Mock-only instant login; live path uses verifyCustomerOtp. */
 export function loginWithPhone(localPhone) {
   const phone = normalizeEgyptPhone(localPhone)
   const known = session.knownPhones || []
@@ -139,7 +186,21 @@ export function loginWithPhone(localPhone) {
   return session
 }
 
-export function completeProfile(profile) {
+/** Verify SMS OTP and hydrate session (live). Mock checks OTP_CODE. */
+export async function verifyCustomerOtp(localPhone, code) {
+  const phone = normalizeEgyptPhone(localPhone)
+  if (!useLiveBackend()) {
+    if (String(code || '').trim() !== OTP_CODE) return { ok: false, error: 'invalid' }
+    const next = loginWithPhone(phone)
+    return { ok: true, session: next }
+  }
+  const result = await AuthService.verifyPhoneOtp(phone, code)
+  if (!result.ok) return result
+  const next = applyLiveSession(result.profile, result.session.user)
+  return { ok: true, session: next }
+}
+
+export async function completeProfile(profile) {
   session = {
     ...session,
     firstName: profile.firstName || '',
@@ -147,31 +208,75 @@ export function completeProfile(profile) {
     email: profile.email || '',
     avatar: profile.avatar || '',
   }
-  writeJson(STORAGE_KEY, session)
-  notify()
-  return session
+  if (!useLiveBackend()) {
+    writeJson(STORAGE_KEY, session)
+    notify()
+    return session
+  }
+  const userId = AuthService.getAuthState().user?.id || session.userId
+  if (!userId) {
+    notify()
+    return session
+  }
+  const display = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim()
+  const updated = await AuthService.updateProfile(userId, {
+    first_name: profile.firstName || null,
+    last_name: profile.lastName || null,
+    display_name: display || null,
+    email: profile.email || null,
+    avatar_url: profile.avatar || null,
+  })
+  return applyLiveSession(updated, AuthService.getAuthState().user)
 }
 
-export function completePermissions({ locationAllowed, notificationsAllowed }) {
+export async function completePermissions({ locationAllowed, notificationsAllowed }) {
   session = {
     ...session,
     locationAllowed: Boolean(locationAllowed),
     notificationsAllowed: Boolean(notificationsAllowed),
   }
-  writeJson(STORAGE_KEY, session)
-  notify()
-  return session
+  if (!useLiveBackend()) {
+    writeJson(STORAGE_KEY, session)
+    notify()
+    return session
+  }
+  const userId = AuthService.getAuthState().user?.id || session.userId
+  if (!userId) {
+    notify()
+    return session
+  }
+  const updated = await AuthService.updateProfile(userId, {
+    location_allowed: Boolean(locationAllowed),
+    notifications_allowed: Boolean(notificationsAllowed),
+  })
+  return applyLiveSession(updated, AuthService.getAuthState().user)
 }
 
-export function markLanguageChosen() {
-  return updateAuthSession({ languageChosen: true })
+export async function markLanguageChosen() {
+  if (!useLiveBackend()) return updateAuthSession({ languageChosen: true })
+  const userId = AuthService.getAuthState().user?.id || session.userId
+  session = { ...session, languageChosen: true }
+  if (!userId) {
+    notify()
+    return session
+  }
+  const updated = await AuthService.updateProfile(userId, { language_chosen: true })
+  return applyLiveSession(updated, AuthService.getAuthState().user)
 }
 
-export function markWelcomeDone() {
-  return updateAuthSession({ welcomeDone: true })
+export async function markWelcomeDone() {
+  if (!useLiveBackend()) return updateAuthSession({ welcomeDone: true })
+  const userId = AuthService.getAuthState().user?.id || session.userId
+  session = { ...session, welcomeDone: true }
+  if (!userId) {
+    notify()
+    return session
+  }
+  const updated = await AuthService.updateProfile(userId, { welcome_done: true })
+  return applyLiveSession(updated, AuthService.getAuthState().user)
 }
 
-export function markOnboardingDone() {
+export async function markOnboardingDone() {
   const phone = session.phone
   const known = new Set(session.knownPhones || [])
   if (phone) known.add(phone)
@@ -181,18 +286,30 @@ export function markOnboardingDone() {
     knownPhones: [...known],
     isExistingUser: true,
   }
-  writeJson(STORAGE_KEY, session)
   clearAuthDraft()
-  notify()
-  return session
+  if (!useLiveBackend()) {
+    writeJson(STORAGE_KEY, session)
+    notify()
+    return session
+  }
+  const userId = AuthService.getAuthState().user?.id || session.userId
+  if (!userId) {
+    notify()
+    return session
+  }
+  const updated = await AuthService.updateProfile(userId, { onboarding_done: true })
+  return applyLiveSession(updated, AuthService.getAuthState().user)
 }
 
-export function logout() {
+export async function logout() {
+  if (useLiveBackend()) {
+    await AuthService.signOut()
+  }
   session = {
     ...session,
     loggedIn: false,
   }
-  writeJson(STORAGE_KEY, session)
+  if (!useLiveBackend()) writeJson(STORAGE_KEY, session)
   clearAuthDraft()
   notify()
   return session

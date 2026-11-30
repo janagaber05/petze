@@ -30,9 +30,10 @@ function VendorLogin() {
     return <Navigate to={next} replace />
   }
 
-  function onPasswordSubmit(e) {
+  async function onPasswordSubmit(e) {
     e.preventDefault()
-    const result = vendorLogin({ identifier, password, remember })
+    setError('')
+    const result = await vendorLogin({ identifier, password, remember })
     if (!result.ok) {
       setError(t('vendor.login.invalid'))
       return
@@ -40,21 +41,26 @@ function VendorLogin() {
     navigate(location.state?.from || '/vendor', { replace: true })
   }
 
-  function onRequestOtp(e) {
+  async function onRequestOtp(e) {
     e.preventDefault()
-    const result = vendorRequestOtp(identifier)
+    setError('')
+    const result = await vendorRequestOtp(identifier)
     if (!result.ok) {
       setError(t('vendor.login.invalid'))
       return
     }
+    if (result.skipped) {
+      navigate(location.state?.from || '/vendor', { replace: true })
+      return
+    }
     setHint(t('vendor.login.otpSent', { code: result.demoCode }))
-    setError('')
     setMode('otp-verify')
   }
 
-  function onVerifyOtp(e) {
+  async function onVerifyOtp(e) {
     e.preventDefault()
-    const result = vendorVerifyOtp({ code: otp, remember })
+    setError('')
+    const result = await vendorVerifyOtp({ code: otp, remember })
     if (!result.ok) {
       setError(t('vendor.login.otpInvalid'))
       return

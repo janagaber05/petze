@@ -10,6 +10,7 @@ import {
   isValidEgyptPhone,
   loginWithPhone,
   normalizeEgyptPhone,
+  requestCustomerOtp,
   subscribeAuth,
   updateAuthDraft,
 } from '../data/auth.js'
@@ -46,16 +47,19 @@ function AuthPhone() {
     updateAuthDraft({ phoneLocal: cleaned })
   }
 
-  function sendCode() {
+  async function sendCode() {
     if (!valid || loading) return
     setLoading(true)
     setToast('')
-    window.setTimeout(() => {
-      const normalized = normalizeEgyptPhone(phone)
-      updateAuthDraft({ phoneLocal: normalized })
-      setLoading(false)
-      navigate('/auth/otp', { state: { from: returnTo } })
-    }, 600)
+    const normalized = normalizeEgyptPhone(phone)
+    updateAuthDraft({ phoneLocal: normalized })
+    const result = await requestCustomerOtp(normalized)
+    setLoading(false)
+    if (!result.ok) {
+      setToast(result.error || 'Could not send code')
+      return
+    }
+    navigate('/auth/otp', { state: { from: returnTo } })
   }
 
   function socialContinue(provider) {

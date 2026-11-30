@@ -22,3 +22,10 @@ If you are developing a production application, we recommend using TypeScript wi
 - **NEVER** run the seed against a linked/remote project.
 - **NEVER** use `--include-seed` on `supabase db push`.
 
+## Auth (production checklist)
+
+Local auth uses SMS `test_otp` and has email confirmations off for fast demos. Before production:
+
+- Enable **email confirmations** for vendor / provider / admin signups (`auth.email.enable_confirmations`).
+- Plan **MFA** for admin accounts (TOTP or similar via Supabase Auth MFA).
+

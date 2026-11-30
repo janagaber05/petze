@@ -30,11 +30,13 @@ function VendorSignup() {
     contactName: '',
     phone: '',
     email: '',
+    password: '',
     area: 'Maadi',
     address: '',
     zones: [],
     docs: {},
   })
+  const [submitting, setSubmitting] = useState(false)
 
   const areas = useMemo(() => parseAreaOrder(t('vendor.signup.areaOrder')), [t, locale])
   const requiredDocs = VENDOR_SIGNUP_DOCS[form.businessType] || VENDOR_SIGNUP_DOCS.store
@@ -55,6 +57,10 @@ function VendorSignup() {
       if (!String(form.phone || '').replace(/\D/g, '').length) {
         next.phone = t('vendor.signup.errors.phone')
       }
+      if (!String(form.email || '').includes('@')) next.email = t('vendor.signup.errors.email') || 'Email required'
+      if (String(form.password || '').length < 6) {
+        next.password = t('vendor.signup.errors.password') || 'Password min 6 characters'
+      }
     }
     if (s === 2 && (!form.zones || form.zones.length === 0)) {
       next.zones = t('vendor.signup.errors.zones')
@@ -73,7 +79,9 @@ function VendorSignup() {
       return (
         Boolean(form.businessName.trim()) &&
         Boolean(form.businessNameAr.trim()) &&
-        Boolean(String(form.phone || '').replace(/\D/g, '').length)
+        Boolean(String(form.phone || '').replace(/\D/g, '').length) &&
+        String(form.email || '').includes('@') &&
+        String(form.password || '').length >= 6
       )
     }
     if (s === 2) return form.zones.length > 0
@@ -84,6 +92,8 @@ function VendorSignup() {
         Boolean(form.businessName.trim()) &&
         Boolean(form.businessNameAr.trim()) &&
         Boolean(String(form.phone || '').replace(/\D/g, '').length) &&
+        String(form.email || '').includes('@') &&
+        String(form.password || '').length >= 6 &&
         form.zones.length > 0 &&
         requiredDocs.every((id) => form.docs[id])
       )
@@ -103,10 +113,19 @@ function VendorSignup() {
     else setStep((s) => s - 1)
   }
 
-  function submit() {
-    if (!validateStep(4) || !isStepValid(4)) return
-    vendorCompleteSignup(form)
-    navigate('/vendor/verification', { replace: true })
+  async function submit() {
+    if (!validateStep(4) || !isStepValid(4) || submitting) return
+    setSubmitting(true)
+    try {
+      const result = await vendorCompleteSignup(form)
+      if (!result?.ok) {
+        setErrors({ submit: result?.error || 'signup_failed' })
+        return
+      }
+      navigate('/vendor/verification', { replace: true })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const continueEnabled = isStepValid(step)
@@ -201,7 +220,24 @@ function VendorSignup() {
               </label>
               <label>
                 <span>{t('vendor.signup.email')}</span>
-                <input value={form.email} onChange={(e) => patch({ email: e.target.value })} />
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => patch({ email: e.target.value })}
+                  aria-invalid={Boolean(errors.email)}
+                />
+                {errors.email ? <em className="vs-field-error">{errors.email}</em> : null}
+              </label>
+              <label>
+                <span>{t('vendor.signup.password') || 'Password'}</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => patch({ password: e.target.value })}
+                  aria-invalid={Boolean(errors.password)}
+                />
+                {errors.password ? <em className="vs-field-error">{errors.password}</em> : null}
               </label>
             </div>
           ) : null}
@@ -286,6 +322,7 @@ function VendorSignup() {
                 {form.zones.map((a) => tOr(`vendor.signup.areas.${a}`, a)).join(', ') || '—'}
               </p>
               <p className="muted">{t('vendor.signup.reviewNote')}</p>
+              {errors.submit ? <p className="vs-field-error">{errors.submit}</p> : null}
             </div>
           ) : null}
 
@@ -307,7 +344,7 @@ function VendorSignup() {
                 type="button"
                 className="btn btn-primary"
                 onClick={submit}
-                disabled={!submitEnabled}
+                disabled={!submitEnabled || submitting}
               >
                 {t('vendor.signup.submit')}
               </button>

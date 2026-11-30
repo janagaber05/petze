@@ -1,3 +1,9 @@
+/**
+ * Admin panel auth facade.
+ * Mock: demo account. Live: email/password; profiles.role must be admin|moderator.
+ */
+import { useLiveBackend } from '../lib/env.js'
+import * as AuthService from '../services/auth.service.js'
 import { DEMO_STORAGE_KEYS, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
 
 const listeners = new Set()
@@ -34,9 +40,10 @@ function seedSession() {
 let session = loadDemo(DEMO_STORAGE_KEYS.adminAuth, seedSession())
 if (!session || typeof session !== 'object') session = seedSession()
 let pendingOtp = null
+let liveBound = false
 
 function persist() {
-  saveDemo(DEMO_STORAGE_KEYS.adminAuth, session)
+  if (!useLiveBackend()) saveDemo(DEMO_STORAGE_KEYS.adminAuth, session)
 }
 
 function notify() {
@@ -44,12 +51,52 @@ function notify() {
   listeners.forEach((l) => l())
 }
 
-function emit() {
-  listeners.forEach((l) => l())
+function mapStaffRole(profileRole) {
+  if (profileRole === 'admin') return 'super'
+  if (profileRole === 'moderator') return 'support'
+  return 'support'
+}
+
+async function hydrateLiveAdmin() {
+  const { user, profile, ready } = AuthService.getAuthState()
+  if (!ready) return
+  if (!user || !profile) {
+    session = { ...defaultSession, remember: session.remember }
+    notify()
+    return
+  }
+  if (!['admin', 'moderator'].includes(profile.role)) {
+    session = { ...defaultSession, remember: session.remember }
+    notify()
+    return
+  }
+  session = {
+    loggedIn: true,
+    email: profile.email || user.email || '',
+    name:
+      profile.display_name ||
+      [profile.first_name, profile.last_name].filter(Boolean).join(' ') ||
+      'Admin',
+    role: mapStaffRole(profile.role),
+    avatar: profile.avatar_url || '',
+    remember: true,
+    userId: user.id,
+    profileRole: profile.role,
+  }
+  notify()
+}
+
+function bindLive() {
+  if (liveBound || !useLiveBackend()) return
+  liveBound = true
+  AuthService.subscribeAuthState(() => {
+    hydrateLiveAdmin()
+  })
 }
 
 export function subscribeAdminAuth(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) bindLive()
   return () => listeners.delete(listener)
 }
 
@@ -75,17 +122,36 @@ function applyDemoSession(remember, overrides = {}) {
   return { ok: true, session }
 }
 
-/** Password step only — does not create a session; OTP verify does. */
-export function adminLogin({ email, password }) {
+/** Password step — live signs in; mock only validates. OTP verify creates mock session. */
+export async function adminLogin({ email, password, remember = true }) {
   const id = String(email || '').trim().toLowerCase()
   const pass = String(password || '')
-  if (id !== adminDemoAccount.email.toLowerCase() || pass !== adminDemoAccount.password) {
+
+  if (!useLiveBackend()) {
+    if (id !== adminDemoAccount.email.toLowerCase() || pass !== adminDemoAccount.password) {
+      return { ok: false, error: 'invalid' }
+    }
+    return { ok: true }
+  }
+
+  const result = await AuthService.signInWithEmail({ email: id, password: pass })
+  if (!result.ok) return { ok: false, error: 'invalid' }
+  const role = result.profile?.role
+  if (!['admin', 'moderator'].includes(role)) {
+    await AuthService.signOut()
     return { ok: false, error: 'invalid' }
   }
-  return { ok: true }
+  await hydrateLiveAdmin()
+  session = { ...session, remember: Boolean(remember) }
+  // Live: password login is enough (no second OTP factor yet)
+  return { ok: true, session, liveSignedIn: true }
 }
 
 export function adminRequestOtp(email) {
+  if (useLiveBackend()) {
+    // Live admin uses email/password only for Phase 3
+    return { ok: true, skipped: true }
+  }
   const id = String(email || '').trim().toLowerCase()
   if (id !== adminDemoAccount.email.toLowerCase()) {
     return { ok: false, error: 'invalid' }
@@ -94,7 +160,12 @@ export function adminRequestOtp(email) {
   return { ok: true, demoCode: adminDemoAccount.otp }
 }
 
-export function adminVerifyOtp({ code, remember = true }) {
+export async function adminVerifyOtp({ code, remember = true }) {
+  if (useLiveBackend()) {
+    // Already signed in via adminLogin
+    if (session.loggedIn) return { ok: true, session }
+    return { ok: false, error: 'expired' }
+  }
   if (!pendingOtp) return { ok: false, error: 'expired' }
   if (String(code || '').trim() !== pendingOtp.code) {
     return { ok: false, error: 'invalid' }
@@ -103,7 +174,8 @@ export function adminVerifyOtp({ code, remember = true }) {
   return applyDemoSession(remember)
 }
 
-export function adminLogout() {
+export async function adminLogout() {
+  if (useLiveBackend()) await AuthService.signOut()
   session = { ...defaultSession, remember: session.remember }
   notify()
 }
@@ -116,7 +188,8 @@ export function setAdminDemoRole(role) {
 }
 
 registerDemoReload(DEMO_STORAGE_KEYS.adminAuth, (data) => {
+  if (useLiveBackend()) return
   if (!data || typeof data !== 'object') return
   session = { ...defaultSession, ...data }
-  emit()
+  listeners.forEach((l) => l())
 })

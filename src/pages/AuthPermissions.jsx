@@ -25,7 +25,7 @@ function AuthPermissions() {
   if (!isLoggedIn()) return <Navigate to="/auth/phone" replace />
   if (isOnboardingDone()) return <Navigate to="/" replace />
 
-  function finish(skip = false) {
+  async function finish(skip = false) {
     setLoading(true)
     const locationAllowed = skip ? false : locationOn
     const notificationsAllowed = skip ? false : notificationsOn
@@ -34,11 +34,14 @@ function AuthPermissions() {
       notificationsAllowed,
       permissionsSeen: true,
     })
-    completePermissions({ locationAllowed, notificationsAllowed })
-    window.setTimeout(() => {
-      setLoading(false)
+    try {
+      await completePermissions({ locationAllowed, notificationsAllowed })
       navigate('/pets/new?onboarding=1')
-    }, 350)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

@@ -29,7 +29,7 @@ function AuthName() {
   if (!isLoggedIn()) return <Navigate to="/auth/phone" replace />
   if (isOnboardingDone()) return <Navigate to="/" replace />
 
-  function continueNext() {
+  async function continueNext() {
     if (!firstName.trim() || loading) return
     setLoading(true)
     const profile = {
@@ -39,11 +39,14 @@ function AuthName() {
       avatar,
     }
     updateAuthDraft(profile)
-    completeProfile(profile)
-    window.setTimeout(() => {
-      setLoading(false)
+    try {
+      await completeProfile(profile)
       navigate('/auth/permissions')
-    }, 350)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

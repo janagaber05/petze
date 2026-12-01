@@ -40,6 +40,7 @@ import { fetchProviders, providersQueryKey } from '../data/services.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { uploadFile } from '../services/storage.service.js'
 import { shareContent } from '../utils/share.js'
 import { formatAge, formatGender } from '../utils/localeFormat.js'
 import { formatBreed } from '../data/breeds.js'
@@ -431,12 +432,16 @@ function PetProfile() {
         : docTitle
     if (live) {
       try {
+        const uploaded = pendingFile.file
+          ? await uploadFile('pet_document', pendingFile.file, { entityId: pet.id })
+          : { url: pendingFile.url, key: null }
+        const fileUrl = uploaded.url || uploaded.key || pendingFile.url
         await addDocument(pet.id, {
           title,
           date: docDate,
           type: pendingFile.type,
-          preview: pendingFile.url,
-          fileUrl: pendingFile.url,
+          preview: fileUrl,
+          fileUrl,
         })
         showToast(t('common.saved') || 'Saved')
       } catch (err) {

@@ -303,14 +303,31 @@ export async function setRole(profileId, role) {
   return rpc('admin_set_role', { p_profile_id: profileId, p_role: role })
 }
 
+async function invokeBanUser(userId, banned) {
+  const { data, error } = await getSupabase().functions.invoke('admin-ban-user', {
+    body: { userId, banned },
+  })
+  if (error) {
+    // Soft-fail: DB suspend still applies if Edge Function is unavailable locally.
+    console.warn('[petze] admin-ban-user', error.message)
+    return null
+  }
+  if (data?.error) console.warn('[petze] admin-ban-user', data.error)
+  return data
+}
+
 export async function suspendUser(profileId, reason = null) {
   await requireStaff()
-  return rpc('suspend_user', { p_profile_id: profileId, p_reason: reason || null })
+  const row = await rpc('suspend_user', { p_profile_id: profileId, p_reason: reason || null })
+  await invokeBanUser(profileId, true)
+  return row
 }
 
 export async function restoreUser(profileId) {
   await requireStaff()
-  return rpc('restore_user', { p_profile_id: profileId })
+  const row = await rpc('restore_user', { p_profile_id: profileId })
+  await invokeBanUser(profileId, false)
+  return row
 }
 
 /* ─── Trust flags ──────────────────────────────────────────── */

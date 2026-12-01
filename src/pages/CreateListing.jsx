@@ -401,6 +401,7 @@ function CreateListing() {
               onChange={(photos) => update({ photos })}
               max={6}
               label="Add photo"
+              kind="listing_image"
             />
           </section>
         ) : null}

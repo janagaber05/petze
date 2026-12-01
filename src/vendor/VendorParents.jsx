@@ -119,6 +119,7 @@ function VendorParents() {
             max={1}
             label={t('vendor.kennel.form.addPhoto')}
             coverLabel={t('vendor.kennel.form.cover')}
+            kind="pet_photo"
           />
           <div className="vk-fields-2">
             <label>

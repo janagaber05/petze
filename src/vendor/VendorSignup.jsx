@@ -7,6 +7,8 @@ import {
   vendorCompleteSignup,
 } from '../data/vendorAuth.js'
 import { VENDOR_SIGNUP_DOCS, VENDOR_TYPES } from '../data/vendorTypes.js'
+import { useLiveBackend } from '../lib/env.js'
+import { uploadFile } from '../services/storage.service.js'
 import VendorMiniMap from './VendorMiniMap.jsx'
 import './VendorLogin.css'
 import './VendorSignup.css'
@@ -21,6 +23,7 @@ function parseAreaOrder(raw) {
 function VendorSignup() {
   const { t, tOr, locale, setLocale } = useLocale()
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const [step, setStep] = useState(0)
   const [errors, setErrors] = useState({})
   const [form, setForm] = useState({
@@ -287,10 +290,25 @@ function VendorSignup() {
                       type="file"
                       accept="image/*,.pdf"
                       hidden
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0]
+                        e.target.value = ''
                         if (!file) return
-                        patch({ docs: { ...form.docs, [docId]: file.name } })
+                        if (live) {
+                          try {
+                            const uploaded = await uploadFile('verification_document', file)
+                            patch({
+                              docs: {
+                                ...form.docs,
+                                [docId]: uploaded.url || uploaded.key || file.name,
+                              },
+                            })
+                          } catch {
+                            patch({ docs: { ...form.docs, [docId]: file.name } })
+                          }
+                        } else {
+                          patch({ docs: { ...form.docs, [docId]: file.name } })
+                        }
                       }}
                     />
                   </label>

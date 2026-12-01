@@ -253,6 +253,7 @@ function VendorProductEdit() {
               reorderable
               label={t('vendor.menu.form.addPhoto')}
               coverLabel={t('vendor.menu.form.cover')}
+              kind="product_image"
             />
           </section>
 

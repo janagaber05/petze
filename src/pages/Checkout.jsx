@@ -28,6 +28,7 @@ import { formatArea } from '../utils/areas.js'
 import { canCustomerPost } from '../data/adminUsers.js'
 import { useLiveBackend } from '../lib/env.js'
 import { fetchStore, getStore, storeQueryKey } from '../data/stores.js'
+import { uploadFile } from '../services/storage.service.js'
 
 function checkoutAddressLine(entry, locale, tOr) {
   if (!entry) return ''
@@ -438,14 +439,18 @@ function Checkout() {
             <span>{rxImage ? t('checkout.rxUploaded') : t('checkout.rxUpload')}</span>
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,application/pdf"
               hidden
-              onChange={(e) => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0]
+                e.target.value = ''
                 if (!file) return
-                const reader = new FileReader()
-                reader.onload = () => setRxImage(String(reader.result || ''))
-                reader.readAsDataURL(file)
+                try {
+                  const uploaded = await uploadFile('prescription', file)
+                  setRxImage(uploaded.url || uploaded.key || '')
+                } catch (err) {
+                  setToast(err?.message || 'Upload failed')
+                }
               }}
             />
           </label>

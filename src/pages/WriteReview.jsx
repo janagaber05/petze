@@ -253,7 +253,13 @@ function WriteReview() {
       <section className="wr-section">
         <h2>Add photos</h2>
         <p className="caption">Optional — up to {MAX_PHOTOS}</p>
-        <PhotoPicker photos={photos} onChange={setPhotos} max={MAX_PHOTOS} label="Add" />
+        <PhotoPicker
+          photos={photos}
+          onChange={setPhotos}
+          max={MAX_PHOTOS}
+          label="Add"
+          kind="review_photo"
+        />
       </section>
 
       <section className="wr-section">

@@ -182,6 +182,7 @@ function ReportStray() {
               onChange={(photos) => patch({ photos })}
               max={3}
               label={report.photos.length ? 'Add another' : 'Take or upload'}
+              kind="stray_photo"
             />
             <button type="button" className="text-link rs-skip" onClick={() => setStep(2)}>
               Skip for now

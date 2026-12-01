@@ -396,6 +396,7 @@ function StepDetails({
         onChange={(photos) => onUpdate({ photos })}
         max={6}
         label="Add photo"
+        kind="lost_found_photo"
       />
 
       {draft.type === 'lost' ? (

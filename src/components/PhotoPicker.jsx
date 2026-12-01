@@ -1,7 +1,24 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import { CameraIcon, PlusIcon, TrashIcon } from './Icons.jsx'
+import { uploadFile } from '../services/storage.service.js'
+import { useLiveBackend } from '../lib/env.js'
 import './PhotoPicker.css'
 
+/**
+ * @param {object} props
+ * @param {string[]} [props.photos]
+ * @param {(next: string[]) => void} [props.onChange]
+ * @param {number} [props.max]
+ * @param {string} [props.label]
+ * @param {boolean} [props.multiple]
+ * @param {string} [props.className]
+ * @param {boolean} [props.reorderable]
+ * @param {string} [props.coverLabel]
+ * @param {import('../services/storage.service.js').MediaKind | null} [props.kind]
+ * @param {string | null} [props.entityId]
+ * @param {(err: Error) => void} [props.onError]
+ * @param {boolean} [props.acceptPdf]
+ */
 function PhotoPicker({
   photos = [],
   onChange,
@@ -11,16 +28,22 @@ function PhotoPicker({
   className = '',
   reorderable = false,
   coverLabel = 'Cover',
+  kind = null,
+  entityId = null,
+  onError,
+  acceptPdf = false,
 }) {
   const inputId = useId()
   const inputRef = useRef(null)
   const dragFrom = useRef(null)
+  const [busy, setBusy] = useState(false)
 
   function openPicker() {
+    if (busy) return
     inputRef.current?.click()
   }
 
-  function onFiles(event) {
+  async function onFiles(event) {
     const files = Array.from(event.target.files || [])
     event.target.value = ''
     if (!files.length) return
@@ -29,21 +52,41 @@ function PhotoPicker({
     const nextFiles = files.slice(0, remaining)
     if (!nextFiles.length) return
 
-    Promise.all(
-      nextFiles.map(
-        (file) =>
-          new Promise((resolve) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result || ''))
-            reader.onerror = () => resolve('')
-            reader.readAsDataURL(file)
-          }),
-      ),
-    ).then((urls) => {
-      const clean = urls.filter(Boolean)
-      if (!clean.length) return
-      onChange?.([...photos, ...clean].slice(0, max))
-    })
+    const shouldUpload = Boolean(kind) && useLiveBackend()
+
+    if (!shouldUpload) {
+      Promise.all(
+        nextFiles.map(
+          (file) =>
+            new Promise((resolve) => {
+              const reader = new FileReader()
+              reader.onload = () => resolve(String(reader.result || ''))
+              reader.onerror = () => resolve('')
+              reader.readAsDataURL(file)
+            }),
+        ),
+      ).then((urls) => {
+        const clean = urls.filter(Boolean)
+        if (!clean.length) return
+        onChange?.([...photos, ...clean].slice(0, max))
+      })
+      return
+    }
+
+    setBusy(true)
+    try {
+      const uploaded = []
+      for (const file of nextFiles) {
+        const result = await uploadFile(kind, file, { entityId })
+        const value = result.url || result.key
+        if (value) uploaded.push(value)
+      }
+      if (uploaded.length) onChange?.([...photos, ...uploaded].slice(0, max))
+    } catch (err) {
+      onError?.(err instanceof Error ? err : new Error(String(err)))
+    } finally {
+      setBusy(false)
+    }
   }
 
   function removeAt(index) {
@@ -64,22 +107,25 @@ function PhotoPicker({
     onChange?.(next)
   }
 
+  const accept = acceptPdf ? 'image/*,application/pdf' : 'image/*'
+
   return (
-    <div className={`photo-picker ${className}`.trim()}>
+    <div className={`photo-picker ${className}${busy ? ' is-busy' : ''}`.trim()}>
       <input
         id={inputId}
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept={accept}
         multiple={multiple}
         className="photo-picker-input"
         onChange={onFiles}
+        disabled={busy}
       />
 
       <div className="photo-picker-grid">
         {photos.map((src, index) => (
           <div
-            key={`${src.slice(0, 24)}-${index}`}
+            key={`${String(src).slice(0, 24)}-${index}`}
             className={`photo-picker-thumb${reorderable ? ' is-reorderable' : ''}${index === 0 ? ' is-cover' : ''}`}
             draggable={reorderable}
             onDragStart={() => onDragStart(index)}
@@ -93,6 +139,7 @@ function PhotoPicker({
               className="photo-picker-remove"
               aria-label="Remove photo"
               onClick={() => removeAt(index)}
+              disabled={busy}
             >
               <TrashIcon />
             </button>
@@ -100,11 +147,11 @@ function PhotoPicker({
         ))}
 
         {photos.length < max ? (
-          <button type="button" className="photo-picker-add" onClick={openPicker}>
+          <button type="button" className="photo-picker-add" onClick={openPicker} disabled={busy}>
             <span className="photo-picker-add-icon" aria-hidden="true">
               {photos.length ? <PlusIcon /> : <CameraIcon />}
             </span>
-            <span>{label}</span>
+            <span>{busy ? 'Uploading…' : label}</span>
           </button>
         ) : null}
       </div>

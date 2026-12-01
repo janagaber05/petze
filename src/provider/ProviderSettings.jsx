@@ -10,6 +10,8 @@ import {
   uploadProviderDocument,
 } from '../data/providerPanel.js'
 import { SIGNUP_DOCS, SIGNUP_DOC_OPTIONAL } from '../data/providerTypes.js'
+import { useLiveBackend } from '../lib/env.js'
+import { uploadFile } from '../services/storage.service.js'
 import ProviderBreadcrumbs from './ProviderBreadcrumbs.jsx'
 import '../vendor/VendorSignup.css'
 import './ProviderPanel.css'
@@ -21,6 +23,7 @@ function ProviderSettings() {
   const session = useSyncExternalStore(subscribeProviderAuth, getProviderSession, getProviderSession)
   const { t, locale, setLocale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
   const [tab, setTab] = useState('account')
   const [account, setAccount] = useState({
@@ -55,14 +58,26 @@ function ProviderSettings() {
     showToast(t('provider.settings.toastSaved'))
   }
 
-  function onUpload(docId, file) {
+  async function onUpload(docId, file) {
     if (!provider || !file) return
     const expiryInput = window.prompt(t('provider.settings.expiryPrompt'), '')
-    uploadProviderDocument(provider.id, docId, {
-      fileName: file.name,
-      expiry: expiryInput || '',
-    })
-    showToast(t('provider.settings.toastDoc'))
+    try {
+      let fileUrl = ''
+      if (live) {
+        const uploaded = await uploadFile('verification_document', file, {
+          entityId: provider.id,
+        })
+        fileUrl = uploaded.url || uploaded.key || ''
+      }
+      uploadProviderDocument(provider.id, docId, {
+        fileName: file.name,
+        expiry: expiryInput || '',
+        fileUrl,
+      })
+      showToast(t('provider.settings.toastDoc'))
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
   }
 
   return (

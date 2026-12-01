@@ -44,3 +44,22 @@ Phase 4 (through 4j admin + suspend enforcement) is done. Still decide before la
 1. **SOS stray reports vs suspension** — Today `is_active_user()` blocks `stray_reports` INSERT/UPDATE for suspended accounts. Confirm whether emergency/SOS reporting should stay open to suspended users (exception in RLS/RPC) or remain blocked.
 2. **Suspend vendor → suspend entities** — Admin “suspend user” currently sets `profiles.suspended_at` only. Decide that suspending a vendor/provider also flips `stores.is_suspended` / provider (and kennel/SOS partner) suspension for every entity they own, in the same RPC.
 
+## Phase 5 — Media (Cloudflare R2)
+
+Edge Functions (Deno):
+
+- `media-upload-url` — logged-in + `is_active_user`; returns presigned PUT (5 min) + public URL or private key
+- `media-view-url` — short-lived GET for private kinds after `can_view_media` RPC
+- `media-local-put` — local mock store when `R2_LOCAL_MOCK=true` / R2 secrets missing (dev only)
+- `admin-ban-user` — staff-only; sets/clears Auth `ban_duration` after suspend/restore
+
+Secrets (never in the Vite client): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PRIVATE_BUCKET`, `R2_PUBLIC_BASE_URL` via `supabase secrets set` (or `supabase/functions/.env` for local serve). Local mock only runs when `SUPABASE_URL` is localhost / `127.0.0.1` / `kong`; elsewhere missing R2 secrets is a hard error.
+
+Serve the **public** bucket behind a custom domain (set as `R2_PUBLIC_BASE_URL`) with response header `X-Content-Type-Options: nosniff` so browsers never MIME-sniff uploads.
+
+```bash
+cp supabase/functions/.env.example supabase/functions/.env
+npx supabase functions serve --env-file supabase/functions/.env
+node scripts/test-5-media-upload.mjs
+```
+

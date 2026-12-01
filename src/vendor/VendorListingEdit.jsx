@@ -203,6 +203,7 @@ function VendorListingEdit() {
                 reorderable
                 label={t('vendor.kennel.form.addPhoto')}
                 coverLabel={t('vendor.kennel.form.cover')}
+                kind="listing_image"
               />
             </section>
 
@@ -427,6 +428,8 @@ function VendorListingEdit() {
                     onChange={(pedigreePapers) => patch({ pedigreePapers })}
                     max={3}
                     label={t('vendor.kennel.form.uploadPedigree')}
+                    kind="listing_document"
+                    acceptPdf
                   />
                 </label>
                 <label>

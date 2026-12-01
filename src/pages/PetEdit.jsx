@@ -573,6 +573,8 @@ function PetEdit() {
           max={1}
           multiple={false}
           label="Add photo"
+          kind="pet_photo"
+          entityId={form.id || null}
         />
 
         <label className="pet-field">

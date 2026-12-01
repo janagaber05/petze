@@ -467,7 +467,12 @@ function LostFound() {
             </label>
             <label className="lf-sighting-field">
               <span className="label">{t('lostFound.photoOptional')}</span>
-              <PhotoPicker photos={sightingPhotos} onChange={setSightingPhotos} max={3} />
+              <PhotoPicker
+                photos={sightingPhotos}
+                onChange={setSightingPhotos}
+                max={3}
+                kind="lost_found_photo"
+              />
             </label>
             <label className="lf-sighting-field">
               <span className="label">{t('common.note')}</span>

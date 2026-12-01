@@ -38,6 +38,7 @@ import { canCustomerPost } from '../data/adminUsers.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { uploadFile } from '../services/storage.service.js'
 import './ChatConversation.css'
 
 const SAFETY_KEY = 'petze-chat-safety-dismissed'
@@ -84,6 +85,7 @@ function ChatConversation() {
   const [showQuick, setShowQuick] = useState(seed.isNew || (seed.messages || []).length <= 1)
 
   const scrollerRef = useRef(null)
+  const photoInputRef = useRef(null)
   const listingUnavailable =
     seed.listing && (seed.listing.status === 'sold' || seed.listing.status === 'adopted')
   const conversationId = seed.id || (live ? null : chatId)
@@ -194,6 +196,21 @@ function ChatConversation() {
     setDraft('')
   }
 
+  async function onChatPhotoFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const uploaded = await uploadFile('chat_photo', file, {
+        entityId: conversationId || null,
+      })
+      const url = uploaded.url || uploaded.key
+      if (url) await pushMine({ type: 'photo', image: url })
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
+  }
+
   function sendAttach(actionId) {
     setAttachOpen(false)
     if (actionId === 'offer') {
@@ -201,7 +218,7 @@ function ChatConversation() {
       return
     }
     if (actionId === 'photo' || actionId === 'camera') {
-      pushMine({ type: 'photo', image: '/photos/luna-face.jpg' })
+      photoInputRef.current?.click()
       return
     }
     if (actionId === 'location') {
@@ -467,6 +484,14 @@ function ChatConversation() {
           Report
         </button>
       </BottomSheet>
+
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={onChatPhotoFile}
+      />
 
       <BottomSheet open={attachOpen} title="Add to chat" onClose={() => setAttachOpen(false)}>
         {attachActions.map((action) => (

@@ -311,7 +311,13 @@ function ReportProblem() {
       <section className="rp-section">
         <h3>Add photos</h3>
         <p className="caption">Optional — up to {MAX_PHOTOS}</p>
-        <PhotoPicker photos={photos} onChange={setPhotos} max={MAX_PHOTOS} label="Add" />
+        <PhotoPicker
+          photos={photos}
+          onChange={setPhotos}
+          max={MAX_PHOTOS}
+          label="Add"
+          kind="review_photo"
+        />
       </section>
 
       {target.type === 'order' ? (

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
@@ -31,6 +31,10 @@ import {
   WalletIcon,
 } from '../components/Icons.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
+import { useToast } from '../components/Toast.jsx'
+import { uploadFile } from '../services/storage.service.js'
+import * as AuthService from '../services/auth.service.js'
 import {
   getAuthSession,
   isLoggedIn,
@@ -53,7 +57,6 @@ import {
   petRouteId,
   petsQueryKey,
 } from '../data/pets.js'
-import { useLiveBackend } from '../lib/env.js'
 import { formatAge } from '../utils/localeFormat.js'
 import './Profile.css'
 
@@ -101,6 +104,8 @@ function Profile() {
   const [notificationsOn, setNotificationsOn] = useState(true)
   const [avatarSheet, setAvatarSheet] = useState(false)
   const [logoutSheet, setLogoutSheet] = useState(false)
+  const avatarInputRef = useRef(null)
+  const { showToast } = useToast()
   const live = useLiveBackend()
   const petsQuery = useQuery({
     queryKey: petsQueryKey,
@@ -117,11 +122,37 @@ function Profile() {
   }, [session.avatar, profileUser.avatar])
 
   function handleAvatarAction(action) {
-    if (action === 'remove') setAvatar('')
-    if (action === 'gallery' || action === 'camera') {
-      setAvatar(session.avatar || profileUser.avatar)
+    if (action === 'remove') {
+      setAvatar('')
+      if (live && AuthService.getAuthState()?.user?.id) {
+        AuthService.updateProfile(AuthService.getAuthState().user.id, { avatar_url: null }).catch(
+          () => {},
+        )
+      }
+      setAvatarSheet(false)
+      return
     }
-    setAvatarSheet(false)
+    if (action === 'gallery' || action === 'camera') {
+      setAvatarSheet(false)
+      avatarInputRef.current?.click()
+    }
+  }
+
+  async function onAvatarFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const uploaded = await uploadFile('avatar', file)
+      const url = uploaded.url || uploaded.key
+      setAvatar(url)
+      const uid = AuthService.getAuthState()?.user?.id
+      if (live && uid && url) {
+        await AuthService.updateProfile(uid, { avatar_url: url })
+      }
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
   }
 
   function confirmLogout() {
@@ -422,6 +453,15 @@ function Profile() {
           {t('profile.logOut')}
         </button>
       ) : null}
+
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        capture="user"
+        hidden
+        onChange={onAvatarFile}
+      />
 
       <BottomSheet
         open={avatarSheet}

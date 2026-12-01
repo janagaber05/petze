@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useProviderDirty } from '../context/ProviderDirtyContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { uploadFile } from '../services/storage.service.js'
 import { canProviderAct, PROFILE_TAG_OPTS } from '../data/providerTypes.js'
 import {
   fetchEditableProfile,
@@ -93,27 +94,56 @@ function ProviderProfilePage() {
 
   async function onLogo(e) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    const url = await readFileAsDataUrl(file)
-    patch({ logo: url })
+    try {
+      if (live) {
+        const uploaded = await uploadFile('provider_photo', file, { entityId: provider?.id })
+        patch({ logo: uploaded.url || uploaded.key })
+      } else {
+        patch({ logo: await readFileAsDataUrl(file) })
+      }
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
   }
 
   async function onCover(e) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
-    const url = await readFileAsDataUrl(file)
-    patch({ cover: url })
+    try {
+      if (live) {
+        const uploaded = await uploadFile('provider_photo', file, { entityId: provider?.id })
+        patch({ cover: uploaded.url || uploaded.key })
+      } else {
+        patch({ cover: await readFileAsDataUrl(file) })
+      }
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
   }
 
   async function onGalleryAdd(e) {
     const files = [...(e.target.files || [])]
+    e.target.value = ''
     if (!files.length) return
     const room = MAX_GALLERY - (form.gallery?.length || 0)
     const picked = files.slice(0, Math.max(0, room))
-    const urls = []
-    for (const file of picked) urls.push(await readFileAsDataUrl(file))
-    patch({ gallery: [...(form.gallery || []), ...urls].slice(0, MAX_GALLERY) })
-    e.target.value = ''
+    try {
+      const urls = []
+      for (const file of picked) {
+        if (live) {
+          const uploaded = await uploadFile('provider_photo', file, { entityId: provider?.id })
+          urls.push(uploaded.url || uploaded.key)
+        } else {
+          urls.push(await readFileAsDataUrl(file))
+        }
+      }
+      patch({ gallery: [...(form.gallery || []), ...urls].slice(0, MAX_GALLERY) })
+    } catch (err) {
+      showToast(err?.message || 'Upload failed')
+    }
   }
 
   function removeGallery(i) {

@@ -5,6 +5,7 @@ import { useLiveBackend } from '../lib/env.js'
 import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { uploadFile } from '../services/storage.service.js'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useVendorDirty } from '../context/VendorDirtyContext.jsx'
 import { getVendorSession, subscribeVendorAuth } from '../data/vendorAuth.js'
@@ -150,6 +151,7 @@ function VendorSettings() {
                 multiple={false}
                 label={t('vendor.settings.uploadLogo')}
                 onChange={(photos) => patch({ logo: photos[0] || form.logo })}
+                kind="store_logo"
               />
             </label>
             <label>
@@ -160,6 +162,7 @@ function VendorSettings() {
                 multiple={false}
                 label={t('vendor.settings.uploadCover')}
                 onChange={(photos) => patch({ cover: photos[0] || form.cover })}
+                kind="store_cover"
               />
             </label>
           </div>
@@ -455,7 +458,17 @@ function VendorSettings() {
                     type="file"
                     accept="image/*,.pdf"
                     hidden
-                    onChange={() => showToast(t('vendor.settings.toastDocUploaded'))}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!file) return
+                      try {
+                        await uploadFile('verification_document', file)
+                        showToast(t('vendor.settings.toastDocUploaded'))
+                      } catch (err) {
+                        showToast(err?.message || 'Upload failed')
+                      }
+                    }}
                   />
                 </label>
               </li>

@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { PharmacyProductThumb } from '../components/PharmacyThumb.jsx'
 import { CopyIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -10,6 +12,7 @@ import {
   addVendorCategory,
   deleteVendorProducts,
   duplicateVendorProduct,
+  fetchVendorMenu,
   getVendorMenuCategories,
   getVendorMenuCsvTemplate,
   getVendorMenuProductCount,
@@ -19,6 +22,7 @@ import {
   reorderVendorCategories,
   setVendorProductAvailable,
   setVendorProductsAvailable,
+  vendorMenuQueryKey,
 } from '../data/vendorMenu.js'
 import { formatMoney } from '../utils/money.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
@@ -49,6 +53,7 @@ function VendorMenu() {
   const { t, tOr, locale } = useLocale()
   const { showToast } = useToast()
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const vendorType = resolveVendorType(store)
   const isPharmacy = vendorType === 'pharmacy'
@@ -63,16 +68,21 @@ function VendorMenu() {
   const [newCatName, setNewCatName] = useState('')
 
   const storeId = store?.id
+  useQuery({
+    queryKey: vendorMenuQueryKey(storeId),
+    queryFn: () => fetchVendorMenu(storeId),
+    enabled: live && Boolean(storeId),
+  })
   const categories = useMemo(
     () => (storeId ? getVendorMenuCategories(storeId) : []),
-    [storeId, revision],
+    [storeId, revision, live],
   )
   const products = useMemo(
     () =>
       storeId
         ? getVendorMenuProducts(storeId, { query, category, availability })
         : [],
-    [storeId, query, category, availability, revision],
+    [storeId, query, category, availability, revision, live],
   )
   const totalCount = storeId ? getVendorMenuProductCount(storeId) : 0
 

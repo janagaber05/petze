@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useLiveBackend } from '../lib/env.js'
 import { PharmacyProductThumb } from '../components/PharmacyThumb.jsx'
 import SmoothAreaChart from '../components/SmoothAreaChart.jsx'
 import { StarIcon } from '../components/Icons.jsx'
@@ -9,6 +11,8 @@ import '../components/SmoothAreaChart.css'
 import { getOpenIssueCount } from '../data/orderIssues.js'
 import { bridgeAcceptVendorOrder, bridgeRejectVendorOrder } from '../data/orderBridge.js'
 import {
+  fetchVendorKpis,
+  fetchVendorOrders,
   getKitchenCapacity,
   getOrderCustomerName,
   getOrderItemCount,
@@ -22,6 +26,8 @@ import {
   getVendorSalesSummary,
   getVendorTopProducts,
   subscribeVendor,
+  vendorKpisQueryKey,
+  vendorOrdersQueryKey,
   vendorOrderStatuses,
 } from '../data/vendor.js'
 import { getOpenKennelRequestCount, getVendorKennelKpis } from '../data/vendorKennel.js'
@@ -60,8 +66,21 @@ function ChangePill({ value }) {
 function VendorDashboard() {
   const { store, session } = useOutletContext()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const [booting, setBooting] = useState(true)
+
+  useQuery({
+    queryKey: vendorKpisQueryKey(store?.id),
+    queryFn: () => fetchVendorKpis(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+  useQuery({
+    queryKey: vendorOrdersQueryKey(store?.id, { tab: 'live' }),
+    queryFn: () => fetchVendorOrders(store.id, { tab: 'live' }),
+    enabled: live && Boolean(store?.id),
+    refetchInterval: live ? 12_000 : false,
+  })
 
   useEffect(() => {
     setBooting(true)
@@ -248,14 +267,18 @@ function VendorDashboard() {
                             <button
                               type="button"
                               className="btn btn-sm btn-primary"
-                              onClick={() => bridgeAcceptVendorOrder(order.id, 15)}
+                              onClick={() => {
+                                void bridgeAcceptVendorOrder(order.id, 15)
+                              }}
                             >
                               {t('vendor.dash.accept')}
                             </button>
                             <button
                               type="button"
                               className="btn btn-sm btn-ghost"
-                              onClick={() => bridgeRejectVendorOrder(order.id, 'other')}
+                              onClick={() => {
+                                void bridgeRejectVendorOrder(order.id, 'other')
+                              }}
                             >
                               {t('vendor.dash.reject')}
                             </button>

@@ -607,9 +607,14 @@ function afterVendorMutation(vendorOrder, notif) {
   return synced
 }
 
-export function bridgeAcceptVendorOrder(orderId, prepMin = 15) {
-  const next = acceptVendorOrderCore(orderId, prepMin)
+export async function bridgeAcceptVendorOrder(orderId, prepMin = 15) {
+  const next = await acceptVendorOrderCore(orderId, prepMin)
   if (!next || next.error) return next
+  if (useLiveBackend()) {
+    await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+    return next
+  }
   return afterVendorMutation(next, {
     title: 'Order accepted',
     body: `${next.number} is being prepared (~${prepMin} min).`,
@@ -618,9 +623,14 @@ export function bridgeAcceptVendorOrder(orderId, prepMin = 15) {
   })
 }
 
-export function bridgeRejectVendorOrder(orderId, reason = 'other') {
-  const next = rejectVendorOrderCore(orderId, reason)
+export async function bridgeRejectVendorOrder(orderId, reason = 'other') {
+  const next = await rejectVendorOrderCore(orderId, reason)
   if (!next) return null
+  if (useLiveBackend()) {
+    await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+    return next
+  }
   const label =
     reason === 'timeout' ? 'Cancelled · Not accepted in time' : 'Order cancelled by store'
   return afterVendorMutation(next, {
@@ -634,9 +644,14 @@ export function bridgeRejectVendorOrder(orderId, reason = 'other') {
   })
 }
 
-export function bridgeMarkVendorOrderReady(orderId) {
-  const next = markVendorOrderReadyCore(orderId)
+export async function bridgeMarkVendorOrderReady(orderId) {
+  const next = await markVendorOrderReadyCore(orderId)
   if (!next) return null
+  if (useLiveBackend()) {
+    await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+    return next
+  }
   const pickup = next.fulfillment === 'pickup'
   return afterVendorMutation(next, {
     title: pickup ? 'Ready for pickup' : 'Order ready',
@@ -648,9 +663,14 @@ export function bridgeMarkVendorOrderReady(orderId) {
   })
 }
 
-export function bridgeHandVendorOrderToRider(orderId) {
-  const next = handVendorOrderToRiderCore(orderId)
+export async function bridgeHandVendorOrderToRider(orderId) {
+  const next = await handVendorOrderToRiderCore(orderId)
   if (!next) return null
+  if (useLiveBackend()) {
+    await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+    return next
+  }
   if (next.status === 'delivered') {
     return afterVendorMutation(next, {
       title: 'Order delivered',
@@ -667,9 +687,14 @@ export function bridgeHandVendorOrderToRider(orderId) {
   })
 }
 
-export function bridgeMarkVendorOrderDelivered(orderId) {
-  const next = markVendorOrderDeliveredCore(orderId)
+export async function bridgeMarkVendorOrderDelivered(orderId) {
+  const next = await markVendorOrderDeliveredCore(orderId)
   if (!next) return null
+  if (useLiveBackend()) {
+    await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+    return next
+  }
   return afterVendorMutation(next, {
     title: 'Order delivered',
     body: `${next.number} was delivered. Rate your order!`,

@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { CloseIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -8,10 +10,12 @@ import { useVendorDirty } from '../context/VendorDirtyContext.jsx'
 import { getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import {
   emptyVendorProductDraft,
+  fetchVendorMenu,
   getVendorMenuCategories,
   getVendorMenuProduct,
   productToDraft,
   saveVendorProduct,
+  vendorMenuQueryKey,
 } from '../data/vendorMenu.js'
 import {
   getPharmacyMedication,
@@ -85,9 +89,15 @@ function VendorProductEdit() {
   const { showToast } = useToast()
   const navigate = useNavigate()
   const { setDirty, clearDirty, requestNavigate } = useVendorDirty()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
 
   const storeId = store?.id
+  useQuery({
+    queryKey: vendorMenuQueryKey(storeId),
+    queryFn: () => fetchVendorMenu(storeId),
+    enabled: live && Boolean(storeId),
+  })
   const vendorType = resolveVendorType(store)
   const isPharmacy = vendorType === 'pharmacy'
   const existing = !isNew && storeId ? getVendorMenuProduct(storeId, productId) : null
@@ -193,7 +203,7 @@ function VendorProductEdit() {
     setAllergenInput('')
   }
 
-  function save({ publish }) {
+  async function save({ publish }) {
     if (!draft.name.trim()) {
       showToast(t('vendor.menu.validation.name'))
       return
@@ -202,8 +212,12 @@ function VendorProductEdit() {
       showToast(t('vendor.menu.validation.category'))
       return
     }
-    const id = saveVendorProduct(storeId, isNew ? null : productId, draft, { publish })
-    const next = productToDraft(getVendorMenuProduct(storeId, id))
+    const saved = await saveVendorProduct(storeId, isNew ? null : productId, draft, { publish })
+    const id = typeof saved === 'string' ? saved : saved?.id || saved?.slug || productId
+    const next =
+      productToDraft(getVendorMenuProduct(storeId, id) || saved) ||
+      productToDraft(saved) ||
+      draft
     setDraft(next)
     setBaseline(JSON.stringify(next))
     clearDirty()

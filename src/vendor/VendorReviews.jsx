@@ -1,15 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { StarIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { submitReport } from '../data/adminReports.js'
 import { useLocale } from '../context/LocaleContext.jsx'
 import {
+  fetchVendorReviews,
   getVendorReviewsSummary,
   getVendorRevision,
   getVendorStoreReviews,
   replyVendorReview,
   subscribeVendor,
+  vendorReviewsQueryKey,
 } from '../data/vendor.js'
 import OrderNumber from './OrderNumber.jsx'
 import './VendorReviews.css'
@@ -20,11 +24,18 @@ function VendorReviews() {
   const { store } = useOutletContext()
   const { t, tOr } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const [filter, setFilter] = useState('all')
   const [drafts, setDrafts] = useState({})
 
-  const summary = useMemo(() => getVendorReviewsSummary(store?.id), [store?.id])
+  useQuery({
+    queryKey: vendorReviewsQueryKey(store?.id),
+    queryFn: () => fetchVendorReviews(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+
+  const summary = useMemo(() => getVendorReviewsSummary(store?.id), [store?.id, revision, live])
   const reviews = useMemo(() => {
     let list = store ? getVendorStoreReviews(store.id) : []
     if (filter === 'needsReply') list = list.filter((r) => !r.reply)
@@ -33,16 +44,16 @@ function VendorReviews() {
       list = list.filter((r) => r.rating === Number(filter))
     }
     return list
-  }, [store?.id, filter, revision])
+  }, [store?.id, filter, revision, live])
 
   if (!store) return null
 
   const maxBar = Math.max(...summary.bars.map((b) => b.count), 1)
 
-  function sendReply(id) {
+  async function sendReply(id) {
     const text = (drafts[id] || '').trim()
     if (!text) return
-    replyVendorReview(id, text)
+    await replyVendorReview(id, text)
     setDrafts((d) => ({ ...d, [id]: '' }))
     showToast(t('vendor.reviews.toastReplied'))
   }

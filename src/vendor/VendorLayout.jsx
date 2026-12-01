@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BagIcon,
   BowlIcon,
@@ -41,6 +43,8 @@ import {
   subscribeAdminModeration,
 } from '../data/adminModeration.js'
 import {
+  fetchVendorOrders,
+  fetchVendorStores,
   getVendorNewOrdersCount,
   getVendorRevision,
   getVendorStoreStatus,
@@ -48,6 +52,8 @@ import {
   processVendorAutoRejects,
   subscribeVendor,
   toggleVendorStoreOpen,
+  vendorOrdersQueryKey,
+  vendorStoresQueryKey,
 } from '../data/vendor.js'
 import {
   getOpenKennelRequestCount,
@@ -134,12 +140,28 @@ function VendorLayoutInner() {
   useSyncExternalStore(subscribeOrderIssues, getOrderIssuesRevision, getOrderIssuesRevision)
   useSyncExternalStore(subscribeVendorKennel, getVendorKennelRevision, getVendorKennelRevision)
   useSyncExternalStore(subscribeAdminModeration, getAdminModerationRevision, getAdminModerationRevision)
+  const live = useLiveBackend()
   const verification = getVendorVerificationStatus()
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
 
-  const stores = useMemo(() => getVendorStores(session.storeIds), [session.storeIds])
+  const storesQuery = useQuery({
+    queryKey: vendorStoresQueryKey,
+    queryFn: fetchVendorStores,
+    enabled: live && session.loggedIn,
+  })
+  const stores = useMemo(() => {
+    if (live) return storesQuery.data || []
+    return getVendorStores(session.storeIds)
+  }, [live, storesQuery.data, session.storeIds])
   const activeStore = stores.find((s) => s.id === session.activeStoreId) || stores[0]
+
+  useQuery({
+    queryKey: vendorOrdersQueryKey(activeStore?.id, { tab: 'live' }),
+    queryFn: () => fetchVendorOrders(activeStore.id, { tab: 'live' }),
+    enabled: live && Boolean(activeStore?.id),
+    refetchInterval: live ? 15_000 : false,
+  })
   const suspended = activeStore ? isVendorSuspended(activeStore.id) : false
   const vendorType = resolveVendorType(activeStore)
   const role = session.role || 'Owner'

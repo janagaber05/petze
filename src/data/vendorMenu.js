@@ -13,10 +13,54 @@ import {
   getPharmacyMedication,
   getProductStockTotal,
 } from './vendorPharmacy.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as VendorService from '../services/vendor.service.js'
 
 ensurePharmacyCatalogSeeded()
 
 export { subscribeVendor, getVendorRevision }
+
+export const vendorMenuQueryKey = (storeId) => ['vendor-menu', storeId]
+export const vendorCategoriesQueryKey = (storeId) => ['vendor-categories', storeId]
+
+export async function fetchVendorMenu(storeId) {
+  if (!useLiveBackend()) {
+    return {
+      categories: getVendorMenuCategories(storeId),
+      products: getVendorMenuProducts(storeId),
+    }
+  }
+  const [categories, products] = await Promise.all([
+    VendorService.listCategories(storeId),
+    VendorService.listProducts(storeId),
+  ])
+  const withCat = products.map((p) => ({
+    ...p,
+    categories: p.categoryId ? [p.categoryId] : [],
+    salePrice: p.oldPrice && p.oldPrice > p.price ? p.price : null,
+    customerPrice: p.price,
+    photos: p.images || (p.image ? [p.image] : []),
+    history: [],
+    unit: 'portions',
+    sku: (p.slug || p.id || '').toUpperCase(),
+    prepMin: 15,
+    optionType: 'kitchen',
+    cost: null,
+    petType: 'both',
+    lifeStage: 'adult',
+    allergens: [],
+    calories: null,
+    ingredients: '',
+  }))
+  const cats = categories.map((c) => ({
+    ...c,
+    count: withCat.filter((p) => p.categoryId === c.id || p.categories?.includes(c.id)).length,
+  }))
+  queryClient.setQueryData(vendorCategoriesQueryKey(storeId), cats)
+  queryClient.setQueryData(vendorMenuQueryKey(storeId), withCat)
+  return { categories: cats, products: withCat }
+}
 
 const MENU_STORE_IDS = ['paws-kitchen', 'pet-mart']
 
@@ -245,6 +289,9 @@ registerDemoReload(DEMO_STORAGE_KEYS.vendorMenu, (data) => {
 })
 
 export function getVendorMenuCategories(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorCategoriesQueryKey(storeId)) || []
+  }
   const store = storeOf(storeId)
   if (!store) return []
   return (store.tabs || [])
@@ -261,6 +308,24 @@ export function getVendorMenuCategories(storeId) {
 }
 
 export function getVendorMenuProducts(storeId, { query = '', category = 'all', availability = 'all' } = {}) {
+  if (useLiveBackend()) {
+    let filtered = [...(queryClient.getQueryData(vendorMenuQueryKey(storeId)) || [])]
+    if (category && category !== 'all') {
+      filtered = filtered.filter((p) => p.categories?.includes(category) || p.categoryId === category)
+    }
+    if (availability === 'available') filtered = filtered.filter((p) => p.available)
+    if (availability === 'unavailable') filtered = filtered.filter((p) => !p.available)
+    if (query.trim()) {
+      const q = query.trim().toLowerCase()
+      filtered = filtered.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.nameAr || '').includes(q) ||
+          String(p.id).toLowerCase().includes(q),
+      )
+    }
+    return filtered
+  }
   const store = storeOf(storeId)
   if (!store) return []
   const seen = new Set()
@@ -353,6 +418,13 @@ export function getVendorMenuProductCount(storeId) {
 }
 
 export function setVendorProductAvailable(storeId, productId, available) {
+  if (useLiveBackend()) {
+    return VendorService.setProductAvailable(storeId, productId, available).then(async () => {
+      await fetchVendorMenu(storeId)
+      notifyVendor()
+      return true
+    })
+  }
   forEachProductInstance(storeId, productId, (item) => {
     item.soldOut = !available
   })
@@ -484,6 +556,13 @@ export function reorderVendorCategories(storeId, orderedIds) {
 }
 
 export function addVendorCategory(storeId, { id, label, labelAr }) {
+  if (useLiveBackend()) {
+    return VendorService.createCategory(storeId, { slug: id, label, labelAr }).then(async (row) => {
+      await fetchVendorMenu(storeId)
+      notifyVendor()
+      return row
+    })
+  }
   const store = storeOf(storeId)
   if (!store) return null
   const safeId =
@@ -529,6 +608,13 @@ function applyOptionGroupsToStoreItem(item, groups) {
 }
 
 export function saveVendorProduct(storeId, productId, draft, { publish = true } = {}) {
+  if (useLiveBackend()) {
+    return VendorService.saveProduct(storeId, productId, draft, { publish }).then(async (row) => {
+      await fetchVendorMenu(storeId)
+      notifyVendor()
+      return row
+    })
+  }
   const store = storeOf(storeId)
   if (!store) return null
 
@@ -844,6 +930,13 @@ function pushHistory(meta, entry) {
 }
 
 export function setVendorStockQty(storeId, productId, qty, { type = 'manual', note = '' } = {}) {
+  if (useLiveBackend()) {
+    return VendorService.setProductStock(storeId, productId, qty).then(async (row) => {
+      await fetchVendorMenu(storeId)
+      notifyVendor()
+      return row?.stockQty ?? (Number(qty) || 0)
+    })
+  }
   const product = getVendorMenuProduct(storeId, productId)
   if (!product || product.stockUnlimited) return null
   const meta = ensureMeta(productId)
@@ -861,6 +954,12 @@ export function setVendorStockQty(storeId, productId, qty, { type = 'manual', no
 }
 
 export function restockVendorProduct(storeId, productId, { qty, note = '', date } = {}) {
+  if (useLiveBackend()) {
+    const product = getVendorMenuProduct(storeId, productId)
+    const add = Math.max(0, Number(qty) || 0)
+    const next = (product?.stockQty || 0) + add
+    return setVendorStockQty(storeId, productId, next, { type: 'restocked', note })
+  }
   const product = getVendorMenuProduct(storeId, productId)
   if (!product || product.stockUnlimited) return null
   const add = Math.max(0, Number(qty) || 0)

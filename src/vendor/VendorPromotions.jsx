@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useSyncExternalStore } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { PlusIcon } from '../components/Icons.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import {
+  fetchVendorPromotions,
   getVendorPromotions,
   getVendorRevision,
   subscribeVendor,
   toggleVendorPromotion,
+  vendorPromosQueryKey,
 } from '../data/vendor.js'
 import './VendorPromotions.css'
 
@@ -23,10 +27,16 @@ function valueLabel(promo, t) {
 function VendorPromotions() {
   const { store } = useOutletContext()
   const { t, locale } = useLocale()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
+  useQuery({
+    queryKey: vendorPromosQueryKey(store?.id),
+    queryFn: () => fetchVendorPromotions(store.id),
+    enabled: live && Boolean(store?.id),
+  })
   const promos = useMemo(
     () => (store ? getVendorPromotions(store.id) : []),
-    [store?.id, revision],
+    [store?.id, revision, live],
   )
 
   if (!store) return null

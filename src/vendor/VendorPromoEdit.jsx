@@ -128,12 +128,12 @@ function VendorPromoEdit() {
     return Object.keys(next).length === 0
   }
 
-  function onSave(e) {
+  async function onSave(e) {
     e.preventDefault()
     if (!validate()) return
     const offerLabel = form.offerLabel.trim() || previewLabel(form, t)
     try {
-      const saved = saveVendorPromotion(store.id, {
+      const saved = await saveVendorPromotion(store.id, {
         ...form,
         id: existing?.id,
         code: String(form.code || '')
@@ -144,7 +144,7 @@ function VendorPromoEdit() {
         value: form.type === 'percent' ? Math.min(100, Number(form.value) || 0) : form.value,
       })
       clearDirty()
-      setBaseline(JSON.stringify(saved))
+      setBaseline(JSON.stringify(saved || form))
       showToast(t('vendor.promo.toastSaved'))
       navigate('/vendor/promotions')
     } catch (err) {

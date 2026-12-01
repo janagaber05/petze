@@ -1,15 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { CheckIcon, CloseIcon, PhoneIcon, StarIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { formatArea } from '../utils/areas.js'
 import {
+  fetchVendorOrder,
   formatOrderAge,
   getVendorOrder,
   getVendorRevision,
   getVendorSettings,
   subscribeVendor,
+  vendorOrderQueryKey,
   vendorPrepOptions,
   vendorRejectReasons,
 } from '../data/vendor.js'
@@ -143,8 +147,14 @@ function VendorOrderDetail() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
-  const order = getVendorOrder(orderId)
+  const orderQuery = useQuery({
+    queryKey: vendorOrderQueryKey(orderId),
+    queryFn: () => fetchVendorOrder(orderId),
+    enabled: live && Boolean(orderId),
+  })
+  const order = live ? orderQuery.data || getVendorOrder(orderId) : getVendorOrder(orderId)
   const [nowMs, setNowMs] = useState(Date.now())
   const [showPrep, setShowPrep] = useState(false)
   const [showReject, setShowReject] = useState(false)
@@ -221,12 +231,12 @@ function VendorOrderDetail() {
 
   const rx = order.prescriptionId ? getVendorPrescription(order.prescriptionId) : null
 
-  function onAccept(min) {
+  async function onAccept(min) {
     if (order.pharmacyStatus === 'awaiting_approval') {
       showToast(t('vendor.pharmacy.awaitingRxToast'))
       return
     }
-    const result = bridgeAcceptVendorOrder(order.id, min)
+    const result = await bridgeAcceptVendorOrder(order.id, min)
     if (result?.error === 'awaiting_rx') {
       showToast(t('vendor.pharmacy.awaitingRxToast'))
       return
@@ -235,27 +245,27 @@ function VendorOrderDetail() {
     showToast(t('vendor.orders.toastAccepted', { min }))
   }
 
-  function onReject(reason) {
-    bridgeRejectVendorOrder(order.id, reason)
+  async function onReject(reason) {
+    await bridgeRejectVendorOrder(order.id, reason)
     setShowReject(false)
     showToast(t('vendor.orders.toastRejected'))
     navigate('/vendor/orders')
   }
 
-  function onReady() {
-    bridgeMarkVendorOrderReady(order.id)
+  async function onReady() {
+    await bridgeMarkVendorOrderReady(order.id)
     showToast(t('vendor.orders.toastReady'))
   }
 
-  function onHand() {
-    bridgeHandVendorOrderToRider(order.id)
+  async function onHand() {
+    await bridgeHandVendorOrderToRider(order.id)
     showToast(
       order.fulfillment === 'pickup' ? t('vendor.orders.toastPickedUp') : t('vendor.orders.toastHanded'),
     )
   }
 
-  function onDelivered() {
-    bridgeMarkVendorOrderDelivered(order.id)
+  async function onDelivered() {
+    await bridgeMarkVendorOrderDelivered(order.id)
     showToast(t('vendor.orders.toastDelivered'))
   }
 

@@ -8,8 +8,108 @@ import {
 import { seedVendorStoreReviews, syncVendorReviewReply } from './reviews.js'
 import { getStore } from './stores.js'
 import { buildPharmacyOrders } from './vendorPharmacyOrders.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as VendorService from '../services/vendor.service.js'
 
 const listeners = new Set()
+
+export const vendorOrdersQueryKey = (storeId, params = {}) => ['vendor-orders', storeId, params]
+export const vendorOrderQueryKey = (id) => ['vendor-order', id]
+export const vendorKpisQueryKey = (storeId) => ['vendor-kpis', storeId]
+export const vendorStoresQueryKey = ['vendor-my-stores']
+export const vendorPromosQueryKey = (storeId) => ['vendor-promos', storeId]
+export const vendorReviewsQueryKey = (storeId) => ['vendor-reviews', storeId]
+export const vendorPayoutsQueryKey = (storeId) => ['vendor-payouts', storeId]
+export const vendorSettingsQueryKey = (storeId) => ['vendor-settings', storeId]
+
+export async function fetchVendorStores() {
+  if (!useLiveBackend()) return null
+  const stores = await VendorService.listMyStores()
+  queryClient.setQueryData(vendorStoresQueryKey, stores)
+  return stores
+}
+
+export async function fetchVendorOrders(storeId, params = {}) {
+  if (!useLiveBackend()) return getVendorOrders(storeId, params)
+  const list = await VendorService.listOrders(storeId, params)
+  queryClient.setQueryData(vendorOrdersQueryKey(storeId, params), list)
+  // also seed common live tab cache when fetching all/live
+  if (!params.tab || params.tab === 'live') {
+    queryClient.setQueryData(vendorOrdersQueryKey(storeId, { tab: 'live' }), list)
+  }
+  list.forEach((o) => queryClient.setQueryData(vendorOrderQueryKey(o.id), o))
+  return list
+}
+
+export async function fetchVendorOrder(orderId) {
+  if (!useLiveBackend()) return getVendorOrder(orderId)
+  const order = await VendorService.getOrder(orderId)
+  if (order) queryClient.setQueryData(vendorOrderQueryKey(orderId), order)
+  return order
+}
+
+export async function fetchVendorKpis(storeId) {
+  if (!useLiveBackend()) return getVendorKpis(storeId)
+  const kpis = await VendorService.getDashboardKpis(storeId)
+  queryClient.setQueryData(vendorKpisQueryKey(storeId), kpis)
+  return kpis
+}
+
+export async function fetchVendorPromotions(storeId) {
+  if (!useLiveBackend()) return getVendorPromotions(storeId)
+  const list = await VendorService.listPromotions(storeId)
+  queryClient.setQueryData(vendorPromosQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorReviews(storeId) {
+  if (!useLiveBackend()) return getVendorStoreReviews(storeId)
+  const list = await VendorService.listStoreReviews(storeId)
+  queryClient.setQueryData(vendorReviewsQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorReviewsSummary(storeId) {
+  if (!useLiveBackend()) return getVendorReviewsSummary(storeId)
+  return VendorService.getReviewsSummary(storeId)
+}
+
+export async function fetchVendorPayouts(storeId) {
+  if (!useLiveBackend()) return getVendorPayouts(storeId)
+  const list = await VendorService.listPayouts(storeId)
+  queryClient.setQueryData(vendorPayoutsQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorPayoutSummary(storeId) {
+  if (!useLiveBackend()) return getVendorPayoutSummary(storeId)
+  const summary = await VendorService.getPayoutSummary(storeId)
+  queryClient.setQueryData(['vendor-payout-summary', storeId], summary)
+  return summary
+}
+
+export async function fetchVendorSettings(storeId) {
+  if (!useLiveBackend()) return getVendorSettings(storeId)
+  const settings = await VendorService.getStoreSettings(storeId)
+  queryClient.setQueryData(vendorSettingsQueryKey(storeId), settings)
+  return settings
+}
+
+export async function requestVendorPayout(storeId, periodStart, periodEnd) {
+  if (!useLiveBackend()) {
+    return { ok: true }
+  }
+  const row = await VendorService.requestPayout(storeId, periodStart, periodEnd)
+  await queryClient.invalidateQueries({ queryKey: vendorPayoutsQueryKey(storeId) })
+  notify()
+  return row
+}
+
+async function invalidateVendorOrders(storeId) {
+  await queryClient.invalidateQueries({ queryKey: ['vendor-orders', storeId] })
+  await queryClient.invalidateQueries({ queryKey: vendorKpisQueryKey(storeId) })
+}
 
 const seedOpenByStore = {
   'paws-kitchen': true,
@@ -101,11 +201,31 @@ export function isVendorStoreOpen(storeId) {
 }
 
 export function getVendorStoreStatus(storeId) {
+  if (useLiveBackend()) {
+    const stores = queryClient.getQueryData(vendorStoresQueryKey) || []
+    const found = stores.find((s) => s.id === storeId || s.slug === storeId || s.uuid === storeId)
+    if (found?.openStatus) return found.openStatus
+  }
   return statusByStore[storeId] || (openByStore[storeId] ? 'open' : 'closed')
 }
 
 export function setVendorStoreStatus(storeId, status) {
   const next = ['open', 'busy', 'closed'].includes(status) ? status : 'closed'
+  if (useLiveBackend()) {
+    return VendorService.setStoreOpenStatus(storeId, next).then((store) => {
+      const stores = queryClient.getQueryData(vendorStoresQueryKey) || []
+      queryClient.setQueryData(
+        vendorStoresQueryKey,
+        stores.map((s) =>
+          s.id === storeId || s.slug === storeId || s.uuid === storeId
+            ? { ...s, openStatus: next }
+            : s,
+        ),
+      )
+      notify()
+      return store?.openStatus || next
+    })
+  }
   statusByStore = { ...statusByStore, [storeId]: next }
   openByStore = { ...openByStore, [storeId]: next !== 'closed' }
   notify()
@@ -147,7 +267,8 @@ export function getOrderAutoRejectAt(order) {
 export function toggleVendorStoreOpen(storeId) {
   const order = ['open', 'busy', 'closed']
   const cur = getVendorStoreStatus(storeId)
-  const next = order[(order.indexOf(cur) + 1) % order.length]
+  const idx = Math.max(0, order.indexOf(cur))
+  const next = order[(idx + 1) % order.length]
   return setVendorStoreStatus(storeId, next)
 }
 
@@ -749,10 +870,32 @@ export const vendorTopProducts = [
 ]
 
 export function getVendorStores(storeIds = []) {
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(vendorStoresQueryKey)
+    if (cached?.length) {
+      if (!storeIds?.length) return cached
+      return cached.filter((s) => storeIds.includes(s.id) || storeIds.includes(s.uuid) || storeIds.includes(s.slug))
+    }
+  }
   return storeIds.map((id) => getStore(id)).filter(Boolean)
 }
 
 export function getVendorKpis(storeId) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(vendorKpisQueryKey(storeId)) || {
+        sales: 0,
+        salesChange: 0,
+        orders: 0,
+        ordersChange: 0,
+        prepMin: 0,
+        prepChange: 0,
+        rating: 0,
+        ratingChange: 0,
+        pending: 0,
+      }
+    )
+  }
   const base =
     storeId === 'pet-mart'
       ? {
@@ -814,10 +957,23 @@ export function getNewOrderUrgency(placedAtMs, nowMs = Date.now()) {
 }
 
 export function getVendorOrder(orderId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorOrderQueryKey(orderId)) || null
+  }
   return vendorLiveOrders.find((o) => o.id === orderId || o.number === orderId) || null
 }
 
 export function getVendorOrders(storeId, { limit, tab, query, date } = {}) {
+  if (useLiveBackend()) {
+    const exact =
+      queryClient.getQueryData(vendorOrdersQueryKey(storeId, { tab, query, date })) ||
+      queryClient.getQueryData(vendorOrdersQueryKey(storeId, { tab })) ||
+      queryClient.getQueryData(vendorOrdersQueryKey(storeId, {})) ||
+      []
+    let list = [...exact]
+    if (typeof limit === 'number') list = list.slice(0, limit)
+    return list
+  }
   let list = vendorLiveOrders.filter((o) => o.storeId === storeId)
 
   if (tab === 'live') {
@@ -888,6 +1044,8 @@ export function getVendorAttention(storeId) {
 
 /** Auto-reject expired new orders → Cancelled + customer notice. */
 export function processVendorAutoRejects(storeId, nowMs = Date.now()) {
+  // Live: acceptance timeouts are server-side; don't fire mock auto-rejects.
+  if (useLiveBackend()) return 0
   let changed = 0
   getVendorNewOrders(storeId).forEach((o) => {
     const until = getOrderAutoRejectAt(o)
@@ -919,6 +1077,14 @@ export function getVendorSalesSummary() {
 }
 
 export function acceptVendorOrder(orderId, prepMin = 15) {
+  if (useLiveBackend()) {
+    return VendorService.acceptOrder(orderId, prepMin).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
   const found = vendorLiveOrders.find((o) => o.id === orderId)
   if (!found || found.status !== 'new') return null
   if (found.pharmacyStatus === 'awaiting_approval') {
@@ -953,6 +1119,14 @@ export function unlockPharmacyOrder(orderId) {
 }
 
 export function rejectVendorOrder(orderId, reason = 'other') {
+  if (useLiveBackend()) {
+    return VendorService.rejectOrder(orderId, reason).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
   const found = vendorLiveOrders.find((o) => o.id === orderId)
   if (!found) return null
   const next = {
@@ -995,6 +1169,14 @@ export function rejectVendorOrder(orderId, reason = 'other') {
 }
 
 export function markVendorOrderReady(orderId) {
+  if (useLiveBackend()) {
+    return VendorService.markReady(orderId).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
   const found = vendorLiveOrders.find((o) => o.id === orderId)
   if (!found || found.status !== 'preparing') return null
   const ts = Date.now()
@@ -1009,6 +1191,14 @@ export function markVendorOrderReady(orderId) {
 }
 
 export function markVendorOrderDelivered(orderId) {
+  if (useLiveBackend()) {
+    return VendorService.markDelivered(orderId).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
   const found = vendorLiveOrders.find((o) => o.id === orderId)
   if (!found || (found.status !== 'out' && found.status !== 'ready')) return null
   const ts = Date.now()
@@ -1020,6 +1210,18 @@ export function markVendorOrderDelivered(orderId) {
   vendorLiveOrders = vendorLiveOrders.map((o) => (o.id === orderId ? next : o))
   notify()
   return next
+}
+
+export function handVendorOrderOut(orderId) {
+  if (useLiveBackend()) {
+    return VendorService.markOut(orderId).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
+  return handVendorOrderToRider(orderId)
 }
 
 export function pushVendorLiveOrder(partial) {
@@ -1046,6 +1248,14 @@ export function removeVendorLiveOrder(orderId) {
 }
 
 export function handVendorOrderToRider(orderId) {
+  if (useLiveBackend()) {
+    return VendorService.markOut(orderId).then(async (next) => {
+      queryClient.setQueryData(vendorOrderQueryKey(orderId), next)
+      if (next?.storeId) await invalidateVendorOrders(next.storeId)
+      notify()
+      return next
+    })
+  }
   const found = vendorLiveOrders.find((o) => o.id === orderId)
   if (!found || found.status !== 'ready') return null
   const ts = Date.now()
@@ -1304,10 +1514,27 @@ export const vendorPayouts = {
 }
 
 export function getVendorPayoutSummary(storeId) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(['vendor-payout-summary', storeId]) || {
+        available: 0,
+        nextPayout: '—',
+        bankMasked: '•••• ****',
+        monthEarnings: 0,
+        commission: 0,
+        refunds: 0,
+        cashCommissionOwed: 0,
+        onlineGross: 0,
+      }
+    )
+  }
   return vendorPayoutSummary[storeId] || vendorPayoutSummary['paws-kitchen']
 }
 
 export function getVendorPayouts(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorPayoutsQueryKey(storeId)) || []
+  }
   return vendorPayouts[storeId] || vendorPayouts['paws-kitchen']
 }
 
@@ -1471,10 +1698,24 @@ const seedVendorStoreReviewsList = [
 ]
 
 export function getVendorReviewsSummary(storeId) {
+  if (useLiveBackend()) {
+    const reviews = queryClient.getQueryData(vendorReviewsQueryKey(storeId)) || []
+    const bars = [5, 4, 3, 2, 1].map((stars) => ({
+      stars,
+      count: reviews.filter((r) => r.rating === stars).length,
+    }))
+    const total = reviews.length
+    const average =
+      total === 0 ? 0 : reviews.reduce((s, r) => s + (r.rating || 0), 0) / total
+    return { average, total, bars }
+  }
   return vendorReviewsSummary[storeId] || vendorReviewsSummary['paws-kitchen']
 }
 
 export function getVendorStoreReviews(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorReviewsQueryKey(storeId)) || []
+  }
   return vendorStoreReviews.filter((r) => r.storeId === storeId)
 }
 
@@ -1506,6 +1747,20 @@ export function pushCustomerVendorReview({
 }
 
 export function replyVendorReview(reviewId, text) {
+  if (useLiveBackend()) {
+    return VendorService.replyStoreReview(reviewId, text).then((row) => {
+      const caches = queryClient.getQueriesData({ queryKey: ['vendor-reviews'] })
+      caches.forEach(([key, list]) => {
+        if (!Array.isArray(list)) return
+        queryClient.setQueryData(
+          key,
+          list.map((r) => (r.id === reviewId ? { ...r, reply: text, ...row } : r)),
+        )
+      })
+      notify()
+      return row
+    })
+  }
   const found = vendorStoreReviews.find((r) => r.id === reviewId)
   if (!found) return null
   found.reply = text
@@ -1695,12 +1950,26 @@ export const vendorSettingsSeed = {
 }
 
 export function getVendorSettings(storeId) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(vendorSettingsQueryKey(storeId)) ||
+      cloneDemo(vendorSettingsSeed[storeId] || vendorSettingsSeed['paws-kitchen'])
+    )
+  }
   const seed = vendorSettingsSeed[storeId] || vendorSettingsSeed['paws-kitchen']
   const overlay = vendorSettingsByStore[storeId]
   return cloneDemo({ ...seed, ...(overlay || {}) })
 }
 
 export function saveVendorSettings(storeId, patch) {
+  if (useLiveBackend()) {
+    return VendorService.updateStoreSettings(storeId, patch).then(async () => {
+      const settings = await VendorService.getStoreSettings(storeId)
+      queryClient.setQueryData(vendorSettingsQueryKey(storeId), settings)
+      notify()
+      return settings
+    })
+  }
   const current = getVendorSettings(storeId)
   vendorSettingsByStore[storeId] = { ...current, ...patch }
   notify()
@@ -2001,17 +2270,38 @@ function promoStatusOf(promo) {
 }
 
 export function getVendorPromotions(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorPromosQueryKey(storeId)) || []
+  }
   return vendorPromotions
     .filter((p) => p.storeId === storeId)
     .map((p) => ({ ...p, status: promoStatusOf(p) }))
 }
 
 export function getVendorPromotion(storeId, promoId) {
+  if (useLiveBackend()) {
+    const list = queryClient.getQueryData(vendorPromosQueryKey(storeId)) || []
+    return list.find((p) => p.id === promoId) || null
+  }
   const found = vendorPromotions.find((p) => p.id === promoId && p.storeId === storeId)
   return found ? { ...found, status: promoStatusOf(found) } : null
 }
 
 export function toggleVendorPromotion(promoId, enabled) {
+  if (useLiveBackend()) {
+    return VendorService.togglePromotion(promoId, enabled).then(() => {
+      const caches = queryClient.getQueriesData({ queryKey: ['vendor-promos'] })
+      caches.forEach(([key, list]) => {
+        if (!Array.isArray(list)) return
+        queryClient.setQueryData(
+          key,
+          list.map((p) => (p.id === promoId ? { ...p, enabled: Boolean(enabled) } : p)),
+        )
+      })
+      notify()
+      return { id: promoId, enabled: Boolean(enabled) }
+    })
+  }
   const found = vendorPromotions.find((p) => p.id === promoId)
   if (!found) return null
   found.enabled = Boolean(enabled)
@@ -2021,6 +2311,14 @@ export function toggleVendorPromotion(promoId, enabled) {
 }
 
 export function saveVendorPromotion(storeId, draft) {
+  if (useLiveBackend()) {
+    return VendorService.savePromotion(storeId, draft).then(async () => {
+      const list = await VendorService.listPromotions(storeId)
+      queryClient.setQueryData(vendorPromosQueryKey(storeId), list)
+      notify()
+      return list.find((p) => p.code === String(draft.code || '').trim().toUpperCase()) || list[0]
+    })
+  }
   const id = draft.id || `promo-${Date.now()}`
   const existing = vendorPromotions.find((p) => p.id === id)
   const code = String(draft.code || '')

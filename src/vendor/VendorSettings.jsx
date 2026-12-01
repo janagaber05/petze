@@ -1,12 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useVendorDirty } from '../context/VendorDirtyContext.jsx'
 import { getVendorSession, subscribeVendorAuth } from '../data/vendorAuth.js'
-import { getVendorSettings, saveVendorSettings } from '../data/vendor.js'
+import {
+  fetchVendorSettings,
+  getVendorSettings,
+  saveVendorSettings,
+  vendorSettingsQueryKey,
+} from '../data/vendor.js'
 import { getPharmacySettings, setPharmacySettings } from '../data/vendorPharmacy.js'
 import { canManageTeam, resolveVendorType } from '../data/vendorTypes.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
@@ -23,9 +30,18 @@ function VendorSettings() {
   const { t, tOr } = useLocale()
   const { showToast } = useToast()
   const { setDirty, clearDirty } = useVendorDirty()
+  const live = useLiveBackend()
   const session = useSyncExternalStore(subscribeVendorAuth, getVendorSession, getVendorSession)
   const [tab, setTab] = useState('profile')
-  const seed = useMemo(() => getVendorSettings(store?.id), [store?.id])
+  const settingsQuery = useQuery({
+    queryKey: vendorSettingsQueryKey(store?.id),
+    queryFn: () => fetchVendorSettings(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+  const seed = useMemo(
+    () => (live ? settingsQuery.data || getVendorSettings(store?.id) : getVendorSettings(store?.id)),
+    [store?.id, live, settingsQuery.data],
+  )
   const [form, setForm] = useState(seed)
   const [baseline, setBaseline] = useState(() => JSON.stringify(seed))
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -40,10 +56,12 @@ function VendorSettings() {
   }, [tab, teamAllowed])
 
   useEffect(() => {
-    const next = getVendorSettings(store?.id)
+    const next = live
+      ? settingsQuery.data || getVendorSettings(store?.id)
+      : getVendorSettings(store?.id)
     setForm(next)
     setBaseline(JSON.stringify(next))
-  }, [store?.id])
+  }, [store?.id, live, settingsQuery.data])
 
   const dirty = JSON.stringify(form) !== baseline
 
@@ -77,8 +95,8 @@ function VendorSettings() {
     })
   }
 
-  function save() {
-    saveVendorSettings(store.id, form)
+  async function save() {
+    await saveVendorSettings(store.id, form)
     setBaseline(JSON.stringify(form))
     clearDirty()
     showToast(t('vendor.settings.toastSaved'))

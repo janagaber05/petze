@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { MinusIcon, PlusIcon, SearchIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -11,6 +13,7 @@ import {
 } from '../data/vendor.js'
 import {
   bulkSetVendorThreshold,
+  fetchVendorMenu,
   getVendorInventory,
   getVendorInventorySummary,
   getVendorMenuCategories,
@@ -19,6 +22,7 @@ import {
   setVendorProductsAvailable,
   setVendorStockQty,
   setVendorStockThreshold,
+  vendorMenuQueryKey,
 } from '../data/vendorMenu.js'
 import { getPharmacyExpiry } from '../data/vendorPharmacy.js'
 import { resolveVendorType } from '../data/vendorTypes.js'
@@ -38,6 +42,7 @@ function VendorInventory() {
   const { store } = useOutletContext()
   const { t, tOr, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const vendorType = resolveVendorType(store)
 
@@ -58,6 +63,11 @@ function VendorInventory() {
   const [bulkThreshold, setBulkThreshold] = useState('')
 
   const storeId = store?.id
+  useQuery({
+    queryKey: vendorMenuQueryKey(storeId),
+    queryFn: () => fetchVendorMenu(storeId),
+    enabled: live && Boolean(storeId),
+  })
   const capacity = vendorType === 'kitchen' && storeId ? getKitchenCapacity(storeId) : null
   const categories = useMemo(
     () => (storeId ? getVendorMenuCategories(storeId) : []),

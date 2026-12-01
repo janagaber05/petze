@@ -350,11 +350,12 @@ export async function listStoreMemberships(userId) {
   const supabase = getSupabase()
   const { data, error } = await supabase
     .from('store_members')
-    .select('store_id')
+    .select('store_id, stores:store_id ( id, slug )')
     .eq('profile_id', userId)
     .is('deleted_at', null)
   if (error) throw new Error(error.message)
-  return (data || []).map((r) => r.store_id)
+  // Prefer slug for UI/mock parity; fall back to uuid.
+  return (data || []).map((r) => r.stores?.slug || r.store_id)
 }
 
 /** @returns {Promise<string[]>} provider ids */

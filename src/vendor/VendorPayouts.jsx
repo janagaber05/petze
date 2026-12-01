@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { DocIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -9,9 +11,14 @@ import {
   subscribeAdminFinance,
 } from '../data/adminFinance.js'
 import {
+  fetchVendorPayouts,
+  fetchVendorPayoutSummary,
+  getVendorPayouts,
   getVendorPayoutSummary,
   getVendorPayoutTransactions,
   payoutTransactionsToCsv,
+  requestVendorPayout,
+  vendorPayoutsQueryKey,
 } from '../data/vendor.js'
 import { formatMoney } from '../utils/money.js'
 import './VendorPayouts.css'
@@ -20,10 +27,22 @@ function VendorPayouts() {
   const { store } = useOutletContext()
   const { t, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const rev = useSyncExternalStore(subscribeAdminFinance, getAdminFinanceRevision, getAdminFinanceRevision)
-  const summary = useMemo(() => getVendorPayoutSummary(store?.id), [store?.id])
+  useQuery({
+    queryKey: vendorPayoutsQueryKey(store?.id),
+    queryFn: async () => {
+      await fetchVendorPayoutSummary(store.id)
+      return fetchVendorPayouts(store.id)
+    },
+    enabled: live && Boolean(store?.id),
+  })
+  const summary = useMemo(() => getVendorPayoutSummary(store?.id), [store?.id, live, rev])
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const payouts = useMemo(() => getLiveVendorPayouts(store?.id), [store?.id, rev])
+  const payouts = useMemo(
+    () => (live ? getVendorPayouts(store?.id) : getLiveVendorPayouts(store?.id)),
+    [store?.id, rev, live],
+  )
   const [selectedId, setSelectedId] = useState(payouts[0]?.id)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -31,8 +50,23 @@ function VendorPayouts() {
 
   if (!store) return null
 
-  function requestPayout() {
+  async function requestPayout() {
     setConfirmOpen(false)
+    if (live) {
+      const end = new Date()
+      const start = new Date()
+      start.setDate(end.getDate() - 7)
+      try {
+        await requestVendorPayout(
+          store.id,
+          start.toISOString().slice(0, 10),
+          end.toISOString().slice(0, 10),
+        )
+      } catch (err) {
+        showToast(err?.message || t('vendor.payouts.toastRequested'))
+        return
+      }
+    }
     showToast(t('vendor.payouts.toastRequested'))
   }
 

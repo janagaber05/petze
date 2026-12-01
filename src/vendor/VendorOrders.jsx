@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, Outlet, useNavigate, useOutletContext } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import { PharmacyRxThumb } from '../components/PharmacyThumb.jsx'
 import { SearchIcon, StarIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -7,6 +9,7 @@ import { useLocale } from '../context/LocaleContext.jsx'
 import { formatArea } from '../utils/areas.js'
 import {
   clearVendorOrderHighlight,
+  fetchVendorOrders,
   formatOrderAge,
   getNewOrderUrgency,
   getOrderCustomerName,
@@ -25,6 +28,7 @@ import {
   subscribeVendor,
   toggleVendorOrderSound,
   vendorKanbanColumns,
+  vendorOrdersQueryKey,
   vendorPrepOptions,
   vendorRejectReasons,
 } from '../data/vendor.js'
@@ -127,12 +131,12 @@ function OrderCard({ order, nowMs, onOpen }) {
     return () => window.clearTimeout(id)
   }, [order.highlight, order.id])
 
-  function accept(min) {
+  async function accept(min) {
     if (order.pharmacyStatus === 'awaiting_approval') {
       showToast(t('vendor.pharmacy.awaitingRxToast'))
       return
     }
-    const result = bridgeAcceptVendorOrder(order.id, min)
+    const result = await bridgeAcceptVendorOrder(order.id, min)
     if (result?.error === 'awaiting_rx') {
       showToast(t('vendor.pharmacy.awaitingRxToast'))
       return
@@ -141,19 +145,19 @@ function OrderCard({ order, nowMs, onOpen }) {
     showToast(t('vendor.orders.toastAccepted', { min }))
   }
 
-  function reject(reason) {
-    bridgeRejectVendorOrder(order.id, reason)
+  async function reject(reason) {
+    await bridgeRejectVendorOrder(order.id, reason)
     setRejectFor(null)
     showToast(t('vendor.orders.toastRejected'))
   }
 
-  function markReady() {
-    bridgeMarkVendorOrderReady(order.id)
+  async function markReady() {
+    await bridgeMarkVendorOrderReady(order.id)
     showToast(t('vendor.orders.toastReady'))
   }
 
-  function handOff() {
-    bridgeHandVendorOrderToRider(order.id)
+  async function handOff() {
+    await bridgeHandVendorOrderToRider(order.id)
     showToast(
       order.fulfillment === 'pickup'
         ? t('vendor.orders.toastPickedUp')
@@ -161,8 +165,8 @@ function OrderCard({ order, nowMs, onOpen }) {
     )
   }
 
-  function markDelivered() {
-    bridgeMarkVendorOrderDelivered(order.id)
+  async function markDelivered() {
+    await bridgeMarkVendorOrderDelivered(order.id)
     showToast(t('vendor.orders.toastDelivered'))
   }
 
@@ -346,6 +350,7 @@ function VendorOrders() {
   const { t } = useLocale()
   const { showToast } = useToast()
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const soundOn = useSyncExternalStore(subscribeVendor, isVendorOrderSoundOn, isVendorOrderSoundOn)
   const vendorType = resolveVendorType(store)
@@ -359,6 +364,13 @@ function VendorOrders() {
   const [date, setDate] = useState('all')
   const [nowMs, setNowMs] = useState(Date.now())
   const [booting, setBooting] = useState(true)
+
+  const ordersQuery = useQuery({
+    queryKey: vendorOrdersQueryKey(store?.id, { tab, query, date }),
+    queryFn: () => fetchVendorOrders(store.id, { tab, query, date }),
+    enabled: live && Boolean(store?.id),
+    refetchInterval: live ? 12_000 : false,
+  })
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 768px)')
@@ -396,8 +408,9 @@ function VendorOrders() {
 
   const orders = useMemo(() => {
     if (!store) return []
+    if (live) return ordersQuery.data || []
     return getVendorOrders(store.id, { tab, query, date })
-  }, [store, tab, query, date, revision])
+  }, [store, tab, query, date, revision, live, ordersQuery.data])
 
   const newOrdersCount = store ? getVendorNewOrdersCount(store.id) : 0
 

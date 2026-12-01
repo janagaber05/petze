@@ -37,3 +37,10 @@ Local auth uses SMS `test_otp` and has email confirmations off for fast demos. B
 - TODO: Before launch: rate-limit `get_lost_found_phone` (e.g. 20/hour per user).
 - TODO: Later: paginate chat inbox (and conversation messages) for large threads.
 
+## Phase 4 complete — open decisions
+
+Phase 4 (through 4j admin + suspend enforcement) is done. Still decide before launch:
+
+1. **SOS stray reports vs suspension** — Today `is_active_user()` blocks `stray_reports` INSERT/UPDATE for suspended accounts. Confirm whether emergency/SOS reporting should stay open to suspended users (exception in RLS/RPC) or remain blocked.
+2. **Suspend vendor → suspend entities** — Admin “suspend user” currently sets `profiles.suspended_at` only. Decide that suspending a vendor/provider also flips `stores.is_suspended` / provider (and kennel/SOS partner) suspension for every entity they own, in the same RPC.
+

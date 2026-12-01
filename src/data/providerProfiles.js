@@ -1,4 +1,7 @@
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, saveDemo } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ProvidersService from '../services/providers.service.js'
 import { getCardListings } from './marketplace.js'
 import {
   getEditableProfile,
@@ -13,6 +16,20 @@ import {
 } from './providerPanel.js'
 import { getReviewsFor } from './reviews.js'
 import { mapsUrl, serviceProviders, whatsappUrl } from './services.js'
+
+export const providerProfileQueryKey = (id) => ['provider-profile', id]
+
+export async function fetchProviderProfile(id, locale = 'en') {
+  if (!useLiveBackend()) return getMockProviderProfile(id)
+  return ProvidersService.getProviderProfile(id, { locale })
+}
+
+export async function submitAdoptionApplication(input) {
+  if (!useLiveBackend()) {
+    return { id: `mock-app-${Date.now()}`, status: 'new' }
+  }
+  return ProvidersService.submitAdoptionApplication(input)
+}
 
 const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -502,11 +519,27 @@ function statusPillFromPanel(providerId, provider, hours) {
 }
 
 export function getProvider(id) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(providerProfileQueryKey(id)) ||
+      (queryClient.getQueryData(['service-providers', {}]) || []).find(
+        (p) => p.id === id || p.slug === id || p.uuid === id,
+      ) ||
+      null
+    )
+  }
   return getProviderBranch(id) || serviceProviders.find((p) => p.id === id) || null
 }
 
 export function getProviderProfile(id) {
-  const provider = getProvider(id)
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerProfileQueryKey(id)) || null
+  }
+  return getMockProviderProfile(id)
+}
+
+function getMockProviderProfile(id) {
+  const provider = getProviderBranch(id) || serviceProviders.find((p) => p.id === id) || null
   if (!provider) return null
 
   const edits = getEditableProfile(id)

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ServiceMap from '../components/ServiceMap.jsx'
@@ -9,12 +10,15 @@ import {
   WhatsAppIcon,
 } from '../components/Icons.jsx'
 import {
+  fetchNearestPartners,
   getSortedPartners,
   loadStrayReport,
+  nearestPartnersQueryKey,
   summarizeReport,
   toMapItem,
   whatsappUrl,
 } from '../data/strayPartners.js'
+import { useLiveBackend } from '../lib/env.js'
 import SubHeader from '../components/SubHeader.jsx'
 import './StrayPartners.css'
 import './Services.css'
@@ -22,6 +26,7 @@ import './Services.css'
 function StrayPartners() {
   const navigate = useNavigate()
   const location = useLocation()
+  const live = useLiveBackend()
   const report = location.state?.report || loadStrayReport()
   const summary = summarizeReport(report)
 
@@ -29,9 +34,24 @@ function StrayPartners() {
   const [selectedId, setSelectedId] = useState(null)
   const carouselRef = useRef(null)
 
+  const partnersQuery = useQuery({
+    queryKey: nearestPartnersQueryKey({
+      animal: report.animal,
+      lat: report.lat,
+      lng: report.lng,
+    }),
+    queryFn: () =>
+      fetchNearestPartners({
+        animal: report.animal || 'other',
+        lat: report.lat,
+        lng: report.lng,
+      }),
+    enabled: live,
+  })
+
   const partners = useMemo(
-    () => getSortedPartners({ animal: report.animal }),
-    [report.animal],
+    () => (live ? partnersQuery.data || getSortedPartners({ animal: report.animal }) : getSortedPartners({ animal: report.animal })),
+    [report.animal, live, partnersQuery.data],
   )
   const mapItems = useMemo(() => partners.map(toMapItem), [partners])
 

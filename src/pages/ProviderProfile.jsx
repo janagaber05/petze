@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -14,7 +15,11 @@ import {
   VerifiedIcon,
   WhatsAppIcon,
 } from '../components/Icons.jsx'
-import { getProviderProfile } from '../data/providerProfiles.js'
+import {
+  fetchProviderProfile,
+  getProviderProfile,
+  providerProfileQueryKey,
+} from '../data/providerProfiles.js'
 import {
   getProviderPanelRevision,
   subscribeProviderPanel,
@@ -22,6 +27,7 @@ import {
 } from '../data/providerPanel.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { formatArea } from '../utils/areas.js'
 import { shareContent } from '../utils/share.js'
 import './ProviderProfile.css'
@@ -135,8 +141,14 @@ function ProviderProfile() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
-  const profile = getProviderProfile(providerId)
+  const profileQuery = useQuery({
+    queryKey: providerProfileQueryKey(providerId),
+    queryFn: () => fetchProviderProfile(providerId, locale),
+    enabled: live && Boolean(providerId),
+  })
+  const profile = live ? profileQuery.data : getProviderProfile(providerId)
 
   const [loading, setLoading] = useState(true)
   const [saved, setSaved] = useState(false)
@@ -159,9 +171,13 @@ function ProviderProfile() {
     setSaved(false)
     setReviewFilter('all')
     if (providerId) trackProviderEvent(providerId, 'view')
+    if (live) {
+      setLoading(Boolean(profileQuery.isLoading && !profileQuery.data))
+      return undefined
+    }
     const timer = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(timer)
-  }, [providerId])
+  }, [providerId, live, profileQuery.isLoading, profileQuery.data])
 
   useEffect(() => {
     if (!tabsSentinel.current || loading) return undefined

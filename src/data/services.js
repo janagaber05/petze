@@ -1,7 +1,28 @@
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ProvidersService from '../services/providers.service.js'
+
 export const serviceLocation = {
   label: 'Maadi',
   center: [29.9602, 31.2738],
   zoom: 14,
+}
+
+export const providersQueryKey = (params = {}) => ['service-providers', params]
+
+export async function fetchProviders({
+  category = 'all',
+  locale = 'en',
+  lat = serviceLocation.center[0],
+  lng = serviceLocation.center[1],
+} = {}) {
+  if (!useLiveBackend()) return serviceProviders
+  return ProvidersService.listProviders({ category, locale, lat, lng })
+}
+
+export function getCachedProviders(params = {}) {
+  if (!useLiveBackend()) return serviceProviders
+  return queryClient.getQueryData(providersQueryKey(params)) || []
 }
 
 export const serviceCategories = [

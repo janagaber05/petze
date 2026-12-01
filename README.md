@@ -32,4 +32,5 @@ Local auth uses SMS `test_otp` and has email confirmations off for fast demos. B
 ## Launch TODOs
 
 - TODO: Before launch: rate-limit `preview_promo` (e.g. max 10 attempts/min per user).
+- TODO: Before launch: rate-limit `stray_reports` inserts (e.g. 5/hour per user).
 

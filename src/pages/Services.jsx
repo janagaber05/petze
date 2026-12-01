@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import LocationSheet from '../components/LocationSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { formatArea } from '../utils/areas.js'
 import { formatServiceCaption } from '../utils/i18nLabels.js'
 import ServiceMap from '../components/ServiceMap.jsx'
@@ -26,12 +28,15 @@ import {
 } from '../components/Icons.jsx'
 import {
   defaultFilters,
+  fetchProviders,
   filterProviders,
   mapsUrl,
   petTypeChips,
+  providersQueryKey,
   quickFilters,
   ratingFilters,
   serviceCategories,
+  serviceLocation,
   servicesByCategory,
   statusMeta,
   trainingFormatChips,
@@ -46,6 +51,7 @@ import {
   subscribeAdminModeration,
 } from '../data/adminModeration.js'
 import {
+  fetchSosOpenVets,
   getEmergencyOpenCount,
   getProviderPanelRevision,
   getSosOpenVets,
@@ -68,6 +74,7 @@ const categoryIcons = {
 function Services() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const [params] = useSearchParams()
   const initialCategory = params.get('type')
   const emergencyMode = params.get('emergency') === '1'
@@ -95,11 +102,41 @@ function Services() {
   useSyncExternalStore(subscribeAdminModeration, getAdminModerationRevision, getAdminModerationRevision)
   const [locOpen, setLocOpen] = useState(false)
   const carouselRef = useRef(null)
+  const providersQuery = useQuery({
+    queryKey: providersQueryKey({
+      category: 'all',
+      locale,
+      lat: serviceLocation.center[0],
+      lng: serviceLocation.center[1],
+    }),
+    queryFn: () =>
+      fetchProviders({
+        category: 'all',
+        locale,
+        lat: serviceLocation.center[0],
+        lng: serviceLocation.center[1],
+      }),
+    enabled: live,
+  })
+  const sosQuery = useQuery({
+    queryKey: ['sos-emergency-vets', { lat: serviceLocation.center[0], lng: serviceLocation.center[1] }],
+    queryFn: () =>
+      fetchSosOpenVets({
+        lat: serviceLocation.center[0],
+        lng: serviceLocation.center[1],
+        locale,
+      }),
+    enabled: live && emergencyMode,
+  })
 
   useEffect(() => {
+    if (live) {
+      setLoading(Boolean(providersQuery.isLoading && !providersQuery.data))
+      return undefined
+    }
     const id = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(id)
-  }, [])
+  }, [live, providersQuery.isLoading, providersQuery.data])
 
   const results = useMemo(() => {
     const featured = new Set(getFeaturedProviderIds())
@@ -108,10 +145,14 @@ function Services() {
       [...list]
         .filter(notSuspended)
         .sort((a, b) => Number(featured.has(b.id)) - Number(featured.has(a.id)))
+    const source = live ? providersQuery.data || [] : undefined
     if (emergencyMode) {
-      const sosIds = new Set(getSosOpenVets().map((v) => v.id))
+      const sosIds = new Set(
+        (live ? sosQuery.data || getSosOpenVets() : getSosOpenVets()).map((v) => v.id),
+      )
       return withFeatureSort(
         filterProviders({
+          providers: source,
           category: 'vets',
           query,
           quick: ['nearest'],
@@ -121,13 +162,14 @@ function Services() {
     }
     return withFeatureSort(
       filterProviders({
+        providers: source,
         category,
         query,
         quick,
         filters,
       }),
     )
-  }, [category, query, quick, filters, emergencyMode])
+  }, [category, query, quick, filters, emergencyMode, live, providersQuery.data, sosQuery.data])
 
   useEffect(() => {
     if (!results.length) {

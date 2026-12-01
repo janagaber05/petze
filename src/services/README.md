@@ -8,6 +8,7 @@ All Supabase / R2 access lives here. Screens and `src/data/*` modules call these
 | `storage.service.js` | R2 uploads via Edge Function signed URLs |
 | `pets.service.js` | Pet Profile Hub — list/get/CRUD pets + vaccinations, weights, history, documents, allergies, conditions |
 | `stores.service.js` / `cart.service.js` / `orders.service.js` | Order Now — stores, cart sync, `place_order` / `preview_promo` / `submit_prescription` |
+| `providers.service.js` / `sos.service.js` | Services directory + SOS nearest vets/partners + stray reports |
 | `…` | Added per domain in Phase 4 |
 
 While `VITE_USE_MOCK=true` (default), `src/data/*` keeps using localStorage seeds. Set `VITE_USE_MOCK=false` after Phase 2–3 to route through services.

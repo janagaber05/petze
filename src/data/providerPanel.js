@@ -1,3 +1,6 @@
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as SosService from '../services/sos.service.js'
 import { submitReport } from './adminReports.js'
 import { isProviderSuspended, isVetSosExcluded } from './adminModeration.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, saveDemo } from './demoPersist.js'
@@ -1444,7 +1447,31 @@ export function getNearbyVets(limit = 6) {
  * SOS “Open now” list = vets with emergency available OR open24h, and not Closed.
  * Excluded SOS-network vets and suspended providers never appear.
  */
+export const sosVetsQueryKey = (coords = {}) => ['sos-emergency-vets', coords]
+
+/** Map seed only — never a silent GPS fallback. */
+export const SOS_MAP_SEED = SosService.MAP_SEED_CENTER
+
+export async function fetchSosOpenVets({ lat, lng, locale = 'en' } = {}) {
+  if (!useLiveBackend()) return getSosOpenVetsMock()
+  if (lat == null || lng == null) {
+    throw new Error('lat_lng_required')
+  }
+  return SosService.nearestEmergencyVets({ lat, lng, locale })
+}
+
+export function resolveSosLocation(opts) {
+  return SosService.resolveUserLocation(opts)
+}
+
 export function getSosOpenVets() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(sosVetsQueryKey({})) || []
+  }
+  return getSosOpenVetsMock()
+}
+
+function getSosOpenVetsMock() {
   return serviceProviders
     .filter((p) => p.category === 'vets')
     .filter((p) => !isProviderSuspended(p.id) && !isVetSosExcluded(p.id))

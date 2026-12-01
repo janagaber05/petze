@@ -1,6 +1,65 @@
 import { DEMO_STORAGE_KEYS, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as SosService from '../services/sos.service.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
+
+export const nearestPartnersQueryKey = (params = {}) => ['sos-nearest-partners', params]
+export const myStrayReportsQueryKey = ['my-stray-reports']
+
+export async function fetchNearestPartners({
+  animal = 'dog',
+  lat,
+  lng,
+  locale = 'en',
+} = {}) {
+  if (!useLiveBackend()) return getSortedPartners({ animal })
+  if (lat == null || lng == null) throw new Error('lat_lng_required')
+  return SosService.nearestSosPartners({
+    lat,
+    lng,
+    animalType: animal || 'other',
+    locale,
+  })
+}
+
+export async function createStrayReportLive(report) {
+  if (report?.lat == null || report?.lng == null) {
+    throw new Error('stray_location_required')
+  }
+  if (!useLiveBackend()) {
+    saveStrayReport(report)
+    return { ...report, id: `mock-${Date.now()}`, status: 'new', live: false }
+  }
+  const created = await SosService.createStrayReport({
+    animalType: report.animal || 'other',
+    conditions: report.conditions || [],
+    consciousness: report.consciousness || null,
+    note: report.note || null,
+    addressLine: report.address || null,
+    landmark: report.landmark || null,
+    photoUrls: report.photos || [],
+    lat: report.lat,
+    lng: report.lng,
+  })
+  const merged = {
+    ...report,
+    ...created,
+    notifiedCount: report.notifiedCount || 0,
+  }
+  saveStrayReport(merged)
+  await queryClient.invalidateQueries({ queryKey: myStrayReportsQueryKey })
+  return merged
+}
+
+export async function fetchMyStrayReports() {
+  if (!useLiveBackend()) {
+    const local = loadStrayReport()
+    return local?.createdAt ? [local] : []
+  }
+  return SosService.listMyStrayReports()
+}
 
 const STORAGE_KEY = 'petze.strayReport'
 /** Populated after strayPartners seed; null = all partners enabled. */
@@ -230,10 +289,12 @@ export function emptyStrayReport() {
     conditions: [],
     consciousness: '',
     note: '',
-    address: strayLocation.address,
-    landmark: strayLocation.landmark,
-    lat: strayLocation.center[0],
-    lng: strayLocation.center[1],
+    address: '',
+    landmark: '',
+    // Location must come from GPS or an explicit map pin — never a silent default.
+    lat: null,
+    lng: null,
+    locationSource: null,
     canStay: true,
     createdAt: null,
     notifiedCount: 0,
@@ -268,6 +329,13 @@ export function clearStrayReport() {
 }
 
 export function getSortedPartners({ animal } = {}) {
+  if (useLiveBackend()) {
+    const cached =
+      queryClient.getQueryData(nearestPartnersQueryKey({ animal })) ||
+      queryClient.getQueryData(nearestPartnersQueryKey({})) ||
+      []
+    if (cached.length) return cached
+  }
   return [...strayPartners]
     .filter((partner) => {
       if (Array.isArray(enabledPartnerIds) && !enabledPartnerIds.includes(partner.id)) return false

@@ -1,17 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PinIcon } from '../components/Icons.jsx'
 import { ingestStrayReport } from '../data/adminSos.js'
 import { getProfile, fullName } from '../data/profile.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
 import {
   animalTypes,
   conditionChips,
   consciousnessOptions,
+  createStrayReportLive,
   emptyStrayReport,
+  fetchNearestPartners,
   getSortedPartners,
+  nearestPartnersQueryKey,
   saveStrayReport,
-  strayLocation,
 } from '../data/strayPartners.js'
+import { resolveSosLocation, SOS_MAP_SEED } from '../data/providerPanel.js'
 import MapPinSheet from '../components/MapPinSheet.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import SubHeader from '../components/SubHeader.jsx'
@@ -23,12 +28,45 @@ const STEPS = [
   { id: 3, label: 'Location' },
 ]
 
+function hasPoint(report) {
+  return report?.lat != null && report?.lng != null && Boolean(report.locationSource)
+}
+
 function ReportStray() {
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const [step, setStep] = useState(1)
   const [report, setReport] = useState(() => emptyStrayReport())
   const [sending, setSending] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
+  const [locBusy, setLocBusy] = useState(false)
+  const [locError, setLocError] = useState('')
+
+  useEffect(() => {
+    if (step !== 3 || hasPoint(report) || locBusy) return undefined
+    let cancelled = false
+    setLocBusy(true)
+    setLocError('')
+    resolveSosLocation().then((loc) => {
+      if (cancelled) return
+      setLocBusy(false)
+      if (loc.source === 'gps' && loc.lat != null && loc.lng != null) {
+        setReport((prev) => ({
+          ...prev,
+          lat: loc.lat,
+          lng: loc.lng,
+          locationSource: 'gps',
+        }))
+      } else {
+        setLocError('Location required — turn on GPS or drop a pin on the map.')
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+    // Only auto-ask once when entering step 3 without a point
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
 
   function goBack() {
     if (step > 1) {
@@ -52,7 +90,7 @@ function ReportStray() {
   function canContinue() {
     if (step === 1) return true
     if (step === 2) return Boolean(report.animal) && Boolean(report.consciousness)
-    if (step === 3) return Boolean(report.address.trim())
+    if (step === 3) return Boolean(report.address.trim()) && hasPoint(report)
     return false
   }
 
@@ -64,29 +102,64 @@ function ReportStray() {
     sendHelp()
   }
 
-  function sendHelp() {
+  async function sendHelp() {
     if (sending) return
-    setSending(true)
-    const partners = getSortedPartners({ animal: report.animal })
-    const notifiedCount = Math.min(3, partners.filter((p) => p.openNow).length || partners.length)
-    const payload = {
-      ...report,
-      address: report.address.trim() || strayLocation.address,
-      landmark: report.landmark.trim(),
-      createdAt: Date.now(),
-      notifiedCount,
+    if (!hasPoint(report)) {
+      setLocError('Location required — turn on GPS or drop a pin on the map.')
+      return
     }
-    saveStrayReport(payload)
-    ingestStrayReport({
-      ...payload,
-      reporterName: fullName(getProfile()) || getProfile()?.name || 'Petze member',
-    })
-    window.setTimeout(() => {
-      navigate('/sos/stray/partners', { replace: true, state: { report: payload } })
-    }, 350)
+    setSending(true)
+    try {
+      const lat = report.lat
+      const lng = report.lng
+      const partners = live
+        ? await fetchNearestPartners({ animal: report.animal || 'other', lat, lng })
+        : getSortedPartners({ animal: report.animal })
+      if (live) {
+        queryClient.setQueryData(
+          nearestPartnersQueryKey({ animal: report.animal, lat, lng }),
+          partners,
+        )
+      }
+      const notifiedCount = Math.min(
+        3,
+        partners.filter((p) => p.openNow).length || partners.length,
+      )
+      const payload = {
+        ...report,
+        address: report.address.trim(),
+        landmark: report.landmark.trim(),
+        lat,
+        lng,
+        createdAt: Date.now(),
+        notifiedCount,
+        status: 'new',
+      }
+      const saved = live ? await createStrayReportLive(payload) : payload
+      if (!live) {
+        saveStrayReport(payload)
+        ingestStrayReport({
+          ...payload,
+          reporterName: fullName(getProfile()) || getProfile()?.name || 'Petze member',
+        })
+      }
+      navigate('/sos/stray/partners', {
+        replace: true,
+        state: { report: { ...payload, ...saved, notifiedCount } },
+      })
+    } catch (err) {
+      console.warn('[petze] stray report failed', err)
+      setLocError(err?.message || 'Could not send report')
+      setSending(false)
+    }
   }
 
   const progress = (step / STEPS.length) * 100
+  const pinLabel = hasPoint(report)
+    ? report.locationSource === 'gps'
+      ? `Using GPS · ${report.lat.toFixed(4)}, ${report.lng.toFixed(4)} · Tap to adjust`
+      : `Pin dropped · ${report.lat.toFixed(4)}, ${report.lng.toFixed(4)} · Tap to adjust`
+    : 'Drop a pin on the map (required)'
 
   return (
     <div className="rs-page">
@@ -185,7 +258,7 @@ function ReportStray() {
         {step === 3 ? (
           <section className="rs-section">
             <h2>Where is the animal?</h2>
-            <p className="caption">We’ll share this with nearby partners only.</p>
+            <p className="caption">GPS or a map pin is required. Never uses a default point.</p>
 
             <button type="button" className="card rs-map" onClick={() => setPinOpen(true)}>
               <span className="rs-map-art" aria-hidden="true">
@@ -193,12 +266,41 @@ function ReportStray() {
                   <PinIcon />
                 </span>
               </span>
-              <span className="caption rs-map-label">
-                {report.lat != null
-                  ? `Pin dropped · ${report.lat.toFixed(4)}, ${report.lng.toFixed(4)} · Tap to adjust`
-                  : `Using your current location · ${strayLocation.label} · Tap to drop a pin`}
-              </span>
+              <span className="caption rs-map-label">{pinLabel}</span>
             </button>
+
+            {locBusy ? <p className="caption">Checking GPS…</p> : null}
+            {locError ? (
+              <p className="caption rs-loc-error" role="alert">
+                {locError}
+              </p>
+            ) : null}
+
+            {!hasPoint(report) && !locBusy ? (
+              <div className="rs-loc-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setLocBusy(true)
+                    setLocError('')
+                    resolveSosLocation().then((loc) => {
+                      setLocBusy(false)
+                      if (loc.source === 'gps' && loc.lat != null && loc.lng != null) {
+                        patch({ lat: loc.lat, lng: loc.lng, locationSource: 'gps' })
+                      } else {
+                        setLocError('Location required — turn on GPS or drop a pin on the map.')
+                      }
+                    })
+                  }}
+                >
+                  Use my location
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => setPinOpen(true)}>
+                  Drop a pin
+                </button>
+              </div>
+            ) : null}
 
             <label className="rs-field">
               <span className="label">Address</span>
@@ -264,8 +366,16 @@ function ReportStray() {
       <MapPinSheet
         open={pinOpen}
         onClose={() => setPinOpen(false)}
-        onConfirm={({ lat, lng }) => patch({ lat, lng })}
+        onConfirm={({ lat, lng }) => {
+          patch({ lat, lng, locationSource: 'pin' })
+          setLocError('')
+        }}
         title="Where is the animal?"
+        initialCenter={
+          hasPoint(report)
+            ? [report.lat, report.lng]
+            : [SOS_MAP_SEED.lat, SOS_MAP_SEED.lng]
+        }
       />
     </div>
   )

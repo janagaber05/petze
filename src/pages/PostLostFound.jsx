@@ -69,7 +69,13 @@ function stepValid(draft, step) {
     return true
   }
   if (step === 3) {
-    return Boolean(draft.area.trim()) && Boolean(draft.when)
+    return (
+      Boolean(draft.area.trim()) &&
+      Boolean(draft.when) &&
+      draft.lat != null &&
+      draft.lng != null &&
+      Boolean(draft.locationSource)
+    )
   }
   if (step === 4) {
     return draft.description.trim().length >= 10 && draft.contactViaPetze
@@ -143,12 +149,16 @@ function PostLostFound() {
     update({ step: step - 1 })
   }
 
-  function goNext() {
+  async function goNext() {
     if (!canContinue || !canCustomerPost()) return
     if (step >= 4) {
-      const post = createLostFoundPost(draft)
-      if (!post || post.error === 'restricted') return
-      navigate(`/lost-found/${post.id}`, { replace: true })
+      try {
+        const post = await createLostFoundPost(draft)
+        if (!post || post.error === 'restricted' || post.error === 'location_required') return
+        navigate(`/lost-found/${post.id}`, { replace: true })
+      } catch (err) {
+        console.warn('[petze] lost/found post failed', err)
+      }
       return
     }
     update({ step: step + 1 })

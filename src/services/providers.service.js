@@ -23,6 +23,28 @@ function egp(piastres) {
   return Math.round(Number(piastres) / 100)
 }
 
+function parseEwkbPoint(hex) {
+  const clean = String(hex || '').replace(/\s/g, '')
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length < 42) return null
+  const bytes = new Uint8Array(clean.length / 2)
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16)
+  }
+  const view = new DataView(bytes.buffer)
+  const le = bytes[0] === 1
+  let type = view.getUint32(1, le)
+  let offset = 5
+  if (type & 0x20000000) {
+    offset += 4
+    type &= ~0x20000000
+  }
+  if (type !== 1) return null
+  const lng = view.getFloat64(offset, le)
+  const lat = view.getFloat64(offset + 8, le)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return { lat, lng }
+}
+
 function parseLocation(loc) {
   if (!loc) return { lat: null, lng: null }
   if (typeof loc === 'object') {
@@ -32,10 +54,15 @@ function parseLocation(loc) {
     if (Array.isArray(loc.coordinates)) {
       return { lng: loc.coordinates[0], lat: loc.coordinates[1] }
     }
+    if (loc.lat != null && loc.lng != null) {
+      return { lat: Number(loc.lat), lng: Number(loc.lng) }
+    }
   }
   if (typeof loc === 'string') {
     const m = loc.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i)
     if (m) return { lng: Number(m[1]), lat: Number(m[2]) }
+    const ewkb = parseEwkbPoint(loc)
+    if (ewkb) return ewkb
   }
   return { lat: null, lng: null }
 }
@@ -295,15 +322,24 @@ async function listServiceGroups(providerUuid, locale = 'en') {
   return mapped.filter((g) => g.items.length)
 }
 
+async function fetchProfilesPublic(ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))]
+  if (!unique.length) return new Map()
+  const supabase = getSupabase()
+  const { data, error } = await supabase
+    .from('profiles_public_v')
+    .select('id, display_name, first_name, avatar_url, is_verified')
+    .in('id', unique)
+  if (error) throw new Error(error.message)
+  return new Map((data || []).map((row) => [row.id, row]))
+}
+
 async function listReviews(providerUuid) {
   const supabase = getSupabase()
   const { data, error } = await supabase
     .from('reviews')
     .select(
-      `
-      id, rating, body, tags, photo_urls, is_anonymous, reply_text, replied_at, created_at,
-      profiles:author_id ( display_name, avatar_url )
-    `,
+      'id, author_id, rating, body, tags, photo_urls, is_anonymous, reply_text, replied_at, created_at',
     )
     .eq('target_type', 'provider')
     .eq('target_id', providerUuid)
@@ -312,18 +348,26 @@ async function listReviews(providerUuid) {
     .order('created_at', { ascending: false })
     .limit(40)
   if (error) throw new Error(error.message)
-  return (data || []).map((r) => ({
-    id: r.id,
-    name: r.is_anonymous ? 'Petze member' : r.profiles?.display_name || 'Petze member',
-    avatar: r.is_anonymous ? '/photos/avatar.jpg' : r.profiles?.avatar_url || '/photos/avatar.jpg',
-    pet: '',
-    rating: r.rating,
-    date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB') : '',
-    text: r.body || (r.tags?.length ? r.tags.join(' · ') : ''),
-    photos: Array.isArray(r.photo_urls) ? r.photo_urls : [],
-    reply: r.reply_text || '',
-    replyFrom: r.reply_text ? 'Provider' : '',
-  }))
+  const authors = await fetchProfilesPublic((data || []).map((r) => r.author_id))
+  return (data || []).map((r) => {
+    const author = authors.get(r.author_id)
+    return {
+      id: r.id,
+      name: r.is_anonymous
+        ? 'Petze member'
+        : author?.display_name || author?.first_name || 'Petze member',
+      avatar: r.is_anonymous
+        ? '/photos/avatar.jpg'
+        : author?.avatar_url || '/photos/avatar.jpg',
+      pet: '',
+      rating: r.rating,
+      date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB') : '',
+      text: r.body || (r.tags?.length ? r.tags.join(' · ') : ''),
+      photos: Array.isArray(r.photo_urls) ? r.photo_urls : [],
+      reply: r.reply_text || '',
+      replyFrom: r.reply_text ? 'Provider' : '',
+    }
+  })
 }
 
 export async function listAdoptionPets(providerIdOrSlug, { locale = 'en' } = {}) {

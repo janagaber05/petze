@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -12,9 +13,15 @@ import {
   VerifiedIcon,
 } from '../components/Icons.jsx'
 import {
+  fetchPlace,
+  fetchPlaceReviews,
   getPlace,
   getPlaceReviews,
   mapsUrl,
+  placeQueryKey,
+  placeReviewsQueryKey,
+  savePlaceLive,
+  unsavePlaceLive,
 } from '../data/places.js'
 import {
   getSavedIds,
@@ -25,6 +32,7 @@ import {
 } from '../data/profile.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { formatArea } from '../utils/areas.js'
 import { shareContent } from '../utils/share.js'
 import { formatHours } from '../utils/i18nLabels.js'
@@ -71,7 +79,18 @@ function PlaceDetail() {
   const { showToast } = useToast()
   const loc = useLocale()
   const { t, tOr, locale } = loc
-  const place = getPlace(placeId)
+  const live = useLiveBackend()
+  const placeQuery = useQuery({
+    queryKey: placeQueryKey(placeId),
+    queryFn: () => fetchPlace(placeId, { locale }),
+    enabled: live && Boolean(placeId),
+  })
+  const reviewsQuery = useQuery({
+    queryKey: placeReviewsQueryKey(placeId),
+    queryFn: () => fetchPlaceReviews(placeId),
+    enabled: live && Boolean(placeId),
+  })
+  const place = live ? placeQuery.data : getPlace(placeId)
   const savedIds = useSyncExternalStore(subscribeProfile, getSavedSnapshot, getSavedSnapshot)
   const [loading, setLoading] = useState(true)
   const [hoursOpen, setHoursOpen] = useState(false)
@@ -80,14 +99,18 @@ function PlaceDetail() {
   const gallery = useSwipeGallery()
 
   useEffect(() => {
-    setLoading(true)
     setHoursOpen(false)
     setShowAllReviews(false)
+    if (live) {
+      setLoading(placeQuery.isLoading)
+      return undefined
+    }
+    setLoading(true)
     const timer = window.setTimeout(() => setLoading(false), 350)
     return () => window.clearTimeout(timer)
-  }, [placeId])
+  }, [placeId, live, placeQuery.isLoading])
 
-  if (!place && !loading) {
+  if (!place && !loading && !(live && placeQuery.isLoading)) {
     return <Navigate to="/places" replace />
   }
 
@@ -105,7 +128,7 @@ function PlaceDetail() {
   }
 
   const saved = isSaved('places', place.id) || savedIds.places.includes(place.id)
-  const reviews = getPlaceReviews(place.id)
+  const reviews = live ? reviewsQuery.data || [] : getPlaceReviews(place.id)
   const preview = showAllReviews ? reviews : reviews.slice(0, 2)
   const today = place.hours.find((row) => row.isToday) || place.hours[0]
   const directions = mapsUrl(place)
@@ -139,9 +162,11 @@ function PlaceDetail() {
   function toggleSave() {
     if (saved) {
       unsaveItem('places', place.id)
+      if (live) unsavePlaceLive(place.id).catch(() => {})
       setToast(t('common.removedSaved'))
     } else {
       saveItem('places', place.id)
+      if (live) savePlaceLive(place.id).catch(() => {})
       setToast(t('common.saved'))
     }
     window.setTimeout(() => setToast(''), 1800)

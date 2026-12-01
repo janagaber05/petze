@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import L from 'leaflet'
@@ -12,16 +13,20 @@ import {
   ShareIcon,
 } from '../components/Icons.jsx'
 import {
+  fetchLostFoundPosts,
   filterLostFoundMapPosts,
   getLostFoundPosts,
   getPostCallPhone,
   lostFoundLocation,
+  lostFoundPostsQueryKey,
   mapFilterChips,
   mapRadiusOptions,
+  shareLostFoundPostLive,
   subscribeLostFound,
 } from '../data/lostFound.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { formatArea } from '../utils/areas.js'
 import { shareContent } from '../utils/share.js'
 import './LostFoundMap.css'
@@ -50,11 +55,18 @@ function LostFoundMap() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, tOr, locale } = useLocale()
-  const posts = useSyncExternalStore(
+  const live = useLiveBackend()
+  const mockPosts = useSyncExternalStore(
     subscribeLostFound,
     getLostFoundPosts,
     getLostFoundPosts,
   )
+  const postsQuery = useQuery({
+    queryKey: lostFoundPostsQueryKey({ locale, map: true }),
+    queryFn: () => fetchLostFoundPosts({ locale }),
+    enabled: live,
+  })
+  const posts = live ? postsQuery.data || [] : mockPosts
 
   const [query, setQuery] = useState('')
   const [chips, setChips] = useState(['all'])
@@ -215,6 +227,7 @@ function LostFoundMap() {
 
   async function sharePost(post) {
     const result = await shareContent({ title: `${post.name} · ${MODE_TAG[post.mode]?.label || 'Pet'}`, text: `${post.breed} · ${post.area}`, url: `${window.location.origin}/lost-found/${post.id}` })
+    if (live) shareLostFoundPostLive(post.id).catch(() => {})
     if (result.ok && result.method === 'clipboard') showToast(t('common.linkCopied'))
   }
 

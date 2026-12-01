@@ -1,9 +1,47 @@
 import { getReviewsFor } from './reviews.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as PlacesService from '../services/places.service.js'
 
 export const placesLocation = {
   label: 'Maadi',
   center: [29.9602, 31.2738],
   zoom: 13,
+}
+
+export const placesQueryKey = (params = {}) => ['places', params]
+export const placeQueryKey = (id) => ['place', id]
+export const placeReviewsQueryKey = (id) => ['place-reviews', id]
+
+export async function fetchPlaces({
+  category = 'all',
+  cityId = null,
+  locale = 'en',
+  lat = placesLocation.center[0],
+  lng = placesLocation.center[1],
+} = {}) {
+  if (!useLiveBackend()) return getPlacesMock()
+  return PlacesService.listPlaces({ category, cityId, locale, lat, lng })
+}
+
+export async function fetchPlace(id, { locale = 'en' } = {}) {
+  if (!useLiveBackend()) return getPlaceMock(id)
+  return PlacesService.getPlace(id, { locale })
+}
+
+export async function fetchPlaceReviews(id) {
+  if (!useLiveBackend()) return getPlaceReviewsMock(id)
+  return PlacesService.listPlaceReviews(id)
+}
+
+export async function savePlaceLive(id) {
+  if (!useLiveBackend()) return id
+  return PlacesService.savePlace(id)
+}
+
+export async function unsavePlaceLive(id) {
+  if (!useLiveBackend()) return id
+  return PlacesService.unsavePlace(id)
 }
 
 export const placeCategories = [
@@ -563,13 +601,31 @@ function withOpenStatus(place) {
   return { ...place, openNow }
 }
 
-export function getPlaces() {
+function getPlacesMock() {
   return places.map(withOpenStatus)
 }
 
-export function getPlace(id) {
+function getPlaceMock(id) {
   const found = places.find((item) => item.id === id)
   return found ? withOpenStatus(found) : null
+}
+
+export function getPlaces() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(placesQueryKey({})) || []
+  }
+  return getPlacesMock()
+}
+
+export function getPlace(id) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(placeQueryKey(id)) ||
+      (queryClient.getQueryData(placesQueryKey({})) || []).find((p) => p.id === id) ||
+      null
+    )
+  }
+  return getPlaceMock(id)
 }
 
 export function emptyPlaceFilters() {
@@ -615,8 +671,8 @@ export function mapsUrl(place) {
   return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`
 }
 
-export function getPlaceReviews(id) {
-  const place = getPlace(id)
+function getPlaceReviewsMock(id) {
+  const place = getPlaceMock(id)
   if (!place) return []
   const extras = getReviewsFor('place', id).map((review) => ({
     id: review.id,
@@ -648,6 +704,13 @@ export function getPlaceReviews(id) {
     },
   ]
   return [...extras, ...seeded]
+}
+
+export function getPlaceReviews(id) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(placeReviewsQueryKey(id)) || []
+  }
+  return getPlaceReviewsMock(id)
 }
 
 export function toMapItem(place) {

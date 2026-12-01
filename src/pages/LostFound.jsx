@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -8,6 +9,7 @@ import { getProfile } from '../data/profile.js'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { shareContent } from '../utils/share.js'
 import { formatBreed, formatColor } from '../data/breeds.js'
 import { formatArea } from '../utils/areas.js'
@@ -22,10 +24,13 @@ import {
   SlidersIcon,
 } from '../components/Icons.jsx'
 import {
+  fetchLostFoundPosts,
   filterLostFoundPosts,
   lostFoundChips,
   lostFoundModes,
+  lostFoundPostsQueryKey,
   getLostFoundPosts,
+  shareLostFoundPostLive,
   subscribeLostFound,
 } from '../data/lostFound.js'
 import { getPetSummaries } from '../data/pets.js'
@@ -64,13 +69,20 @@ function LostFoundSkeleton() {
 function LostFound() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const location = useLocation()
   const userPets = getPetSummaries()
-  const posts = useSyncExternalStore(
+  const mockPosts = useSyncExternalStore(
     subscribeLostFound,
     getLostFoundPosts,
     getLostFoundPosts,
   )
+  const postsQuery = useQuery({
+    queryKey: lostFoundPostsQueryKey({ locale }),
+    queryFn: () => fetchLostFoundPosts({ locale }),
+    enabled: live,
+  })
+  const posts = live ? postsQuery.data || [] : mockPosts
 
   const [loading, setLoading] = useState(true)
   const [mode, setMode] = useState(
@@ -97,9 +109,13 @@ function LostFound() {
   const [sightingSent, setSightingSent] = useState(false)
 
   useEffect(() => {
+    if (live) {
+      setLoading(postsQuery.isLoading)
+      return undefined
+    }
     const id = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(id)
-  }, [])
+  }, [live, postsQuery.isLoading])
 
   const results = useMemo(
     () => filterLostFoundPosts({ posts, mode, query, chips }),
@@ -149,6 +165,7 @@ function LostFound() {
       text: t('lostFound.shareText', { name: post.name, area: post.area }),
       url: `${window.location.origin}/lost-found/${post.id}`,
     })
+    if (live) shareLostFoundPostLive(post.id).catch(() => {})
     if (result.ok && result.method === 'clipboard') showToast(t('common.linkCopied'))
   }
 

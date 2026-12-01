@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -9,12 +10,15 @@ import {
 } from '../components/Icons.jsx'
 import {
   deleteLostFoundPost,
+  fetchMyLostFoundPosts,
   getMyLostFoundPosts,
   markPostReunited,
+  myLostFoundQueryKey,
   subscribeLostFound,
 } from '../data/lostFound.js'
 import SubHeader from '../components/SubHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { formatArea } from '../utils/areas.js'
 import './MyLostFound.css'
 import './LostFound.css'
@@ -32,7 +36,15 @@ function getSnapshot() {
 function MyLostFound() {
   const navigate = useNavigate()
   const { locale, tOr } = useLocale()
-  const posts = useSyncExternalStore(subscribeLostFound, getSnapshot, getSnapshot)
+  const live = useLiveBackend()
+  const queryClient = useQueryClient()
+  const mockPosts = useSyncExternalStore(subscribeLostFound, getSnapshot, getSnapshot)
+  const myQuery = useQuery({
+    queryKey: myLostFoundQueryKey,
+    queryFn: () => fetchMyLostFoundPosts({ locale }),
+    enabled: live,
+  })
+  const posts = live ? myQuery.data || [] : mockPosts
   const [tab, setTab] = useState('active')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
@@ -46,9 +58,10 @@ function MyLostFound() {
     else navigate('/profile')
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!deleteTarget) return
-    deleteLostFoundPost(deleteTarget.id)
+    await deleteLostFoundPost(deleteTarget.id)
+    if (live) queryClient.invalidateQueries({ queryKey: myLostFoundQueryKey })
     setDeleteTarget(null)
   }
 
@@ -111,10 +124,11 @@ function MyLostFound() {
                       <button
                         type="button"
                         className="btn btn-sm btn-primary"
-                        onClick={(event) => {
+                        onClick={async (event) => {
                           event.preventDefault()
                           event.stopPropagation()
-                          markPostReunited(post.id)
+                          await markPostReunited(post.id)
+                          if (live) queryClient.invalidateQueries({ queryKey: myLostFoundQueryKey })
                           setTab('resolved')
                         }}
                       >

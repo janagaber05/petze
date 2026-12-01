@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -13,11 +14,17 @@ import {
 } from '../components/Icons.jsx'
 import {
   addSightingToPost,
+  fetchLostFoundDetail,
   getLostFoundDetail,
+  getLostFoundPhoneLive,
   getLostFoundPosts,
+  lostFoundDetailQueryKey,
+  lostFoundPostsQueryKey,
   lostFoundReportReasons,
   markPostReunited,
+  myLostFoundQueryKey,
   photoPool,
+  shareLostFoundPostLive,
   subscribeLostFound,
 } from '../data/lostFound.js'
 import { submitReport } from '../data/adminReports.js'
@@ -25,6 +32,7 @@ import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
 import { getProfile } from '../data/profile.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { shareContent } from '../utils/share.js'
 import { formatBreed, formatColor } from '../data/breeds.js'
 import { formatArea } from '../utils/areas.js'
@@ -79,7 +87,15 @@ function LostFoundDetail() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
+  const queryClient = useQueryClient()
   useSyncExternalStore(subscribeLostFound, getLostFoundPosts, getLostFoundPosts)
+
+  const detailQuery = useQuery({
+    queryKey: lostFoundDetailQueryKey(postId),
+    queryFn: () => fetchLostFoundDetail(postId, { locale }),
+    enabled: live && Boolean(postId),
+  })
 
   const [loading, setLoading] = useState(true)
   const [descOpen, setDescOpen] = useState(false)
@@ -99,19 +115,42 @@ function LostFoundDetail() {
   const [reuniteStory, setReuniteStory] = useState('')
   const [reunitePhoto, setReunitePhoto] = useState(null)
   const [confetti, setConfetti] = useState(false)
+  const [contactPhone, setContactPhone] = useState(null)
   const photoCursor = useRef(0)
 
-  const detail = getLostFoundDetail(postId)
+  const detail = live ? detailQuery.data : getLostFoundDetail(postId)
   const gallery = useSwipeGallery(detail?.photos?.length || 0)
 
   useEffect(() => {
-    setLoading(true)
     setDescOpen(false)
     setSightingSent(false)
     gallery.reset()
+    if (live) {
+      setLoading(detailQuery.isLoading)
+      return undefined
+    }
+    setLoading(true)
     const timer = window.setTimeout(() => setLoading(false), 400)
     return () => window.clearTimeout(timer)
-  }, [postId])
+  }, [postId, live, detailQuery.isLoading])
+
+  useEffect(() => {
+    if (!live || !detail || detail.contactViaPetze || detail.isOwn) {
+      setContactPhone(null)
+      return undefined
+    }
+    let cancelled = false
+    getLostFoundPhoneLive(detail.id)
+      .then((phone) => {
+        if (!cancelled) setContactPhone(phone)
+      })
+      .catch(() => {
+        if (!cancelled) setContactPhone(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [live, detail?.id, detail?.contactViaPetze, detail?.isOwn])
 
   const nearby = useMemo(() => detail?.nearby || [], [detail])
 
@@ -128,6 +167,12 @@ function LostFoundDetail() {
   const descText =
     descOpen || !longDesc ? description : `${description.slice(0, 150).trim()}…`
 
+  function invalidateLostFound() {
+    queryClient.invalidateQueries({ queryKey: lostFoundDetailQueryKey(postId) })
+    queryClient.invalidateQueries({ queryKey: lostFoundPostsQueryKey({}) })
+    queryClient.invalidateQueries({ queryKey: myLostFoundQueryKey })
+  }
+
   function goBack() {
     if (window.history.length > 1) navigate(-1)
     else navigate('/lost-found')
@@ -135,6 +180,7 @@ function LostFoundDetail() {
 
   async function sharePost() {
     const result = await shareContent({ title: `${detail.name} — Petze`, text: `${detail.name} · ${detail.area} · Contact via Petze`, url: window.location.href })
+    if (live) shareLostFoundPostLive(detail.id).then(() => invalidateLostFound()).catch(() => {})
     if (result.ok && result.method === 'clipboard') showToast(t('common.linkCopied'))
   }
 
@@ -156,29 +202,49 @@ function LostFoundDetail() {
     }
   }
 
-  function submitSighting() {
-    addSightingToPost(detail.id, {
-      time: sightingTime,
-      note: sightingNote,
-      photo: sightingPhoto,
-      area: detail.area,
-    })
-    setSightingSent(true)
-    window.setTimeout(() => setSightingOpen(false), 1100)
+  async function submitSighting() {
+    if (live && (!sightingPin || sightingPin.lat == null)) {
+      showToast('Drop a pin for the sighting location')
+      return
+    }
+    try {
+      await addSightingToPost(detail.id, {
+        time: sightingTime,
+        note: sightingNote,
+        photo: sightingPhoto,
+        area: detail.area,
+        lat: sightingPin?.lat,
+        lng: sightingPin?.lng,
+      })
+      if (live) invalidateLostFound()
+      setSightingSent(true)
+      window.setTimeout(() => setSightingOpen(false), 1100)
+    } catch (err) {
+      showToast(err?.message || 'Could not send sighting')
+    }
   }
 
   function submitClaim() {
     setClaimOpen(false)
-    navigate('/chat/omar', {
+    if (!detail.contactViaPetze && contactPhone) {
+      window.location.href = `tel:${contactPhone}`
+      return
+    }
+    navigate(`/chat/${detail.owner.id}`, {
       state: { listingId: detail.id, name: detail.owner.name, from: 'lost-found' },
     })
   }
 
-  function submitReunite() {
-    markPostReunited(detail.id, { photo: reunitePhoto, story: reuniteStory })
-    setReuniteOpen(false)
-    setConfetti(true)
-    window.setTimeout(() => setConfetti(false), 2200)
+  async function submitReunite() {
+    try {
+      await markPostReunited(detail.id, { photo: reunitePhoto, story: reuniteStory })
+      if (live) invalidateLostFound()
+      setReuniteOpen(false)
+      setConfetti(true)
+      window.setTimeout(() => setConfetti(false), 2200)
+    } catch (err) {
+      showToast(err?.message || 'Could not mark reunited')
+    }
   }
 
   function addMockPhoto(setter) {
@@ -415,13 +481,19 @@ function LostFoundDetail() {
             </p>
           </div>
           {!detail.isOwn ? (
-            <Link
-              to={`/chat/${detail.owner.id}`}
-              state={{ listingId: detail.id, name: detail.owner.name }}
-              className="btn btn-ghost btn-sm"
-            >
-              Message
-            </Link>
+            detail.contactViaPetze !== false ? (
+              <Link
+                to={`/chat/${detail.owner.id}`}
+                state={{ listingId: detail.id, name: detail.owner.name }}
+                className="btn btn-ghost btn-sm"
+              >
+                Message
+              </Link>
+            ) : contactPhone ? (
+              <a className="btn btn-ghost btn-sm" href={`tel:${contactPhone}`}>
+                Call
+              </a>
+            ) : null
           ) : null}
         </section>
 

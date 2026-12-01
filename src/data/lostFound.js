@@ -1,7 +1,80 @@
 import { canCustomerPost } from './adminUsers.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as LostFoundService from '../services/lostfound.service.js'
+
 export const lostFoundLocation = {
   label: 'Maadi',
   center: [29.9602, 31.2738],
+}
+
+export const lostFoundPostsQueryKey = (params = {}) => ['lost-found-posts', params]
+export const lostFoundDetailQueryKey = (id) => ['lost-found-detail', id]
+export const myLostFoundQueryKey = ['my-lost-found']
+
+export async function fetchLostFoundPosts(params = {}) {
+  if (!useLiveBackend()) return getLostFoundPostsMock()
+  return LostFoundService.listPosts({
+    mode: params.mode || null,
+    species: params.species || null,
+    area: params.area || null,
+    locale: params.locale || 'en',
+    lat: params.lat ?? lostFoundLocation.center[0],
+    lng: params.lng ?? lostFoundLocation.center[1],
+  })
+}
+
+export async function fetchLostFoundDetail(id, params = {}) {
+  if (!useLiveBackend()) return getLostFoundDetailMock(id)
+  return LostFoundService.getPostDetail(id, {
+    locale: params.locale || 'en',
+    lat: params.lat ?? lostFoundLocation.center[0],
+    lng: params.lng ?? lostFoundLocation.center[1],
+  })
+}
+
+export async function fetchMyLostFoundPosts(params = {}) {
+  if (!useLiveBackend()) return getMyLostFoundPostsMock()
+  return LostFoundService.listMyPosts({ locale: params.locale || 'en' })
+}
+
+export async function createLostFoundPostLive(draft) {
+  if (draft?.lat == null || draft?.lng == null) {
+    throw new Error('lost_found_location_required')
+  }
+  if (!useLiveBackend()) {
+    return createLostFoundPostMock(draft)
+  }
+  return LostFoundService.createPost(draft)
+}
+
+export async function addSightingLive(id, sighting) {
+  if (!useLiveBackend()) return addSightingToPostMock(id, sighting)
+  if (sighting?.lat == null || sighting?.lng == null) {
+    throw new Error('sighting_location_required')
+  }
+  return LostFoundService.addSighting(id, sighting)
+}
+
+export async function markPostReunitedLive(id, opts) {
+  if (!useLiveBackend()) return markPostReunitedMock(id, opts)
+  return LostFoundService.markReunited(id, opts)
+}
+
+export async function deleteLostFoundPostLive(id) {
+  if (!useLiveBackend()) return deleteLostFoundPostMock(id)
+  await LostFoundService.softDeletePost(id)
+  return true
+}
+
+export async function shareLostFoundPostLive(id) {
+  if (!useLiveBackend()) return null
+  return LostFoundService.incrementShare(id)
+}
+
+export async function getLostFoundPhoneLive(id) {
+  if (!useLiveBackend()) return getPostCallPhone(getLostFoundPost(id))
+  return LostFoundService.getContactPhone(id)
 }
 
 export const lostFoundModes = [
@@ -593,7 +666,7 @@ function buildMarks(post) {
   return 'Friendly face, may approach for treats'
 }
 
-export function getLostFoundDetail(id) {
+function getLostFoundDetailMock(id) {
   const post = getLostFoundPost(id)
   if (!post) return null
 
@@ -662,6 +735,13 @@ export function getLostFoundDetail(id) {
   }
 }
 
+export function getLostFoundDetail(id) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(lostFoundDetailQueryKey(id)) || null
+  }
+  return getLostFoundDetailMock(id)
+}
+
 export const lostFoundReportReasons = [
   'Fake post',
   'Selling the pet',
@@ -684,7 +764,7 @@ export function updateLostFoundPost(id, patch) {
   return getLostFoundDetail(id)
 }
 
-export function markPostReunited(id, { photo, story } = {}) {
+function markPostReunitedMock(id, { photo, story } = {}) {
   const post = getLostFoundPost(id)
   if (!post) return null
   return updateLostFoundPost(id, {
@@ -700,15 +780,36 @@ export function markPostReunited(id, { photo, story } = {}) {
   })
 }
 
-export function getLostFoundPosts() {
+export function markPostReunited(id, opts) {
+  if (useLiveBackend()) {
+    return markPostReunitedLive(id, opts)
+  }
+  return markPostReunitedMock(id, opts)
+}
+
+function getLostFoundPostsMock() {
   return lostFoundSnapshots.posts
 }
 
-export function getMyLostFoundPosts() {
+function getMyLostFoundPostsMock() {
   return lostFoundSnapshots.myPosts
 }
 
-export function deleteLostFoundPost(id) {
+export function getLostFoundPosts() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(lostFoundPostsQueryKey({})) || []
+  }
+  return getLostFoundPostsMock()
+}
+
+export function getMyLostFoundPosts() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(myLostFoundQueryKey) || []
+  }
+  return getMyLostFoundPostsMock()
+}
+
+function deleteLostFoundPostMock(id) {
   const post = getLostFoundPost(id)
   if (!post?.isOwn) return lostFoundPosts
   lostFoundPosts = lostFoundPosts.filter((p) => p.id !== id)
@@ -723,8 +824,13 @@ export function deleteLostFoundPost(id) {
   return lostFoundPosts
 }
 
-export function addSightingToPost(id, sighting) {
-  const detail = getLostFoundDetail(id)
+export function deleteLostFoundPost(id) {
+  if (useLiveBackend()) return deleteLostFoundPostLive(id)
+  return deleteLostFoundPostMock(id)
+}
+
+function addSightingToPostMock(id, sighting) {
+  const detail = getLostFoundDetailMock(id)
   if (!detail) return null
   const next = [
     {
@@ -735,8 +841,8 @@ export function addSightingToPost(id, sighting) {
       photo: sighting.photo || null,
       mapThumb: '/photos/clinic1.jpg',
       reporter: { name: 'You', avatar: '/photos/avatar.jpg' },
-      lat: detail.lat,
-      lng: detail.lng,
+      lat: sighting.lat ?? detail.lat,
+      lng: sighting.lng ?? detail.lng,
       latest: true,
     },
     ...detail.sightingsList.map((s) => ({ ...s, latest: false })),
@@ -745,6 +851,11 @@ export function addSightingToPost(id, sighting) {
     sightingsList: next,
     sightings: next.length,
   })
+}
+
+export function addSightingToPost(id, sighting) {
+  if (useLiveBackend()) return addSightingLive(id, sighting)
+  return addSightingToPostMock(id, sighting)
 }
 
 export function reunitedStories() {
@@ -839,6 +950,10 @@ export function emptyDraft(type = 'lost') {
     rewardEgp: '',
     contactViaPetze: true,
     phoneVisible: false,
+    // Location must come from GPS or an explicit MapPinSheet confirm — never a silent default.
+    lat: null,
+    lng: null,
+    locationSource: null,
   }
 }
 
@@ -894,8 +1009,11 @@ function defaultFoundName(foundType) {
   return 'Unknown pet'
 }
 
-export function createLostFoundPost(draft) {
+function createLostFoundPostMock(draft) {
   if (!canCustomerPost()) return { ok: false, error: 'restricted' }
+  if (draft?.lat == null || draft?.lng == null) {
+    return { ok: false, error: 'location_required' }
+  }
   const mode = draft.type === 'found' ? 'found' : 'lost'
   const id = `${mode}-${Date.now()}`
   const photo = draft.photos[0] || '/photos/mix.jpg'
@@ -928,8 +1046,8 @@ export function createLostFoundPost(draft) {
         : 'Found nearby and kept safe. Contact via Petze to claim.'),
     shares: 0,
     sightings: 0,
-    lat: 29.9602 + (Math.random() - 0.5) * 0.01,
-    lng: 31.2738 + (Math.random() - 0.5) * 0.01,
+    lat: draft.lat,
+    lng: draft.lng,
     contactViaPetze: Boolean(draft.contactViaPetze),
     size: draft.size || null,
     ageRange: draft.ageRange || null,
@@ -945,4 +1063,9 @@ export function createLostFoundPost(draft) {
   notifyLostFound()
   clearDraft()
   return post
+}
+
+export function createLostFoundPost(draft) {
+  if (useLiveBackend()) return createLostFoundPostLive(draft)
+  return createLostFoundPostMock(draft)
 }

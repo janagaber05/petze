@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -14,12 +15,17 @@ import {
 import {
   dogSizes,
   emptyPlaceFilters,
+  fetchPlaces,
   filterPlaces,
   getPlaces,
   placeAreas,
   placeCategories,
+  placesQueryKey,
+  savePlaceLive,
   toMapItem,
+  unsavePlaceLive,
 } from '../data/places.js'
+import { useLiveBackend } from '../lib/env.js'
 import {
   getSavedIds,
   isSaved,
@@ -53,6 +59,7 @@ function countActiveFilters(filters) {
 function Places() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const saved = useSyncExternalStore(subscribeProfile, getSavedSnapshot, getSavedSnapshot)
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
@@ -67,27 +74,38 @@ function Places() {
   const [locOpen, setLocOpen] = useState(false)
   const carouselRef = useRef(null)
 
+  const placesQuery = useQuery({
+    queryKey: placesQueryKey({ category, locale }),
+    queryFn: () => fetchPlaces({ category, locale }),
+    enabled: live,
+  })
+  const placeList = live ? placesQuery.data || [] : getPlaces()
+
   useEffect(() => {
+    if (live) {
+      setLoading(placesQuery.isLoading)
+      return undefined
+    }
     const id = window.setTimeout(() => setLoading(false), 400)
     return () => window.clearTimeout(id)
-  }, [])
+  }, [live, placesQuery.isLoading])
 
   const results = useMemo(
     () =>
       filterPlaces({
-        list: getPlaces(),
+        list: placeList,
         query,
         category,
         filters,
       }),
-    [category, query, filters],
+    [placeList, category, query, filters],
   )
 
   const mapItems = useMemo(() => results.map(toMapItem), [results])
   const activeFilterCount = countActiveFilters(filters)
   const draftCount = useMemo(
-    () => filterPlaces({ list: getPlaces(), query, category, filters: draftFilters }).length,
-    [query, category, draftFilters],
+    () => filterPlaces({ list: placeList, query, category, filters: draftFilters }).length,
+    [placeList, query, category, draftFilters],
   )
 
   useEffect(() => {
@@ -147,8 +165,13 @@ function Places() {
   }
 
   function toggleSave(id) {
-    if (isSaved('places', id)) unsaveItem('places', id)
-    else saveItem('places', id)
+    if (isSaved('places', id)) {
+      unsaveItem('places', id)
+      if (live) unsavePlaceLive(id).catch(() => {})
+    } else {
+      saveItem('places', id)
+      if (live) savePlaceLive(id).catch(() => {})
+    }
   }
 
   return (

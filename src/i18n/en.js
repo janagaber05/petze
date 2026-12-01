@@ -2320,6 +2320,8 @@ const en = {
       pausedTitle: 'Prescription orders paused',
       pausedText: 'No pharmacist on shift — Rx items are auto-paused in the app.',
       noPharmacistToast: 'Only an on-shift pharmacist can approve prescriptions',
+      approvePharmacistOnly:
+        'Only a verified licensed pharmacist linked to this store can approve prescriptions.',
       awaitingRxToast: 'Order locked until prescription is approved',
       awaitingApproval: 'Awaiting approval',
       rxTag: 'Rx',
@@ -2404,6 +2406,7 @@ const en = {
       pharmacistValidation: 'Name, license number, and expiry are required',
       licenseAlert: 'License expiring soon',
       pharmacistOnlyNote: 'Staff without Pharmacist role cannot approve Rx.',
+      pendingVerification: 'Pending verification',
       toastPharmacistAdded: 'Pharmacist added',
       toastShift: 'Shift updated',
       inventorySub: 'Stock by batch with FEFO guidance.',

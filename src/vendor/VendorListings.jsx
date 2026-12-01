@@ -1,14 +1,18 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getVendorVerificationStatus } from '../data/vendorAuth.js'
 import { canVendorAct } from '../data/vendorTypes.js'
 import {
+  fetchVendorListings,
   getVendorKennelRevision,
   getVendorListings,
   setListingStatus,
   subscribeVendorKennel,
+  vendorKennelListingsQueryKey,
 } from '../data/vendorKennel.js'
 import { formatMoney } from '../utils/money.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
@@ -21,11 +25,17 @@ function VendorListings() {
   const { t, tOr, locale } = useLocale()
   const { showToast } = useToast()
   const navigate = useNavigate()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(
     subscribeVendorKennel,
     getVendorKennelRevision,
     getVendorKennelRevision,
   )
+  useQuery({
+    queryKey: vendorKennelListingsQueryKey(store?.id),
+    queryFn: () => fetchVendorListings(store.id),
+    enabled: live && Boolean(store?.id),
+  })
   const [filter, setFilter] = useState('all')
   const verified = getVendorVerificationStatus()
 
@@ -33,7 +43,7 @@ function VendorListings() {
     let list = store ? getVendorListings(store.id) : []
     if (filter !== 'all') list = list.filter((l) => l.status === filter)
     return list
-  }, [store?.id, filter, revision])
+  }, [store?.id, filter, revision, live])
 
   if (!store) return null
 

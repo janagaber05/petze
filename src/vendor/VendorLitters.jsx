@@ -1,13 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
+  fetchVendorLitters,
+  fetchVendorParents,
   getVendorKennelRevision,
   getVendorLitters,
   getVendorParents,
   saveVendorLitter,
   subscribeVendorKennel,
+  vendorKennelLittersQueryKey,
+  vendorKennelParentsQueryKey,
 } from '../data/vendorKennel.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
 import './VendorKennel.css'
@@ -28,15 +34,26 @@ function VendorLitters() {
   const { store } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(
     subscribeVendorKennel,
     getVendorKennelRevision,
     getVendorKennelRevision,
   )
+  useQuery({
+    queryKey: vendorKennelLittersQueryKey(store?.id),
+    queryFn: () => fetchVendorLitters(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+  useQuery({
+    queryKey: vendorKennelParentsQueryKey(store?.id),
+    queryFn: () => fetchVendorParents(store.id),
+    enabled: live && Boolean(store?.id),
+  })
   const litters = store ? getVendorLitters(store.id) : []
   const parents = useMemo(
     () => (store ? getVendorParents(store.id) : []),
-    [store?.id, revision],
+    [store?.id, revision, live],
   )
   const dams = parents.filter((p) => p.role === 'dam')
   const sires = parents.filter((p) => p.role === 'sire')
@@ -49,13 +66,13 @@ function VendorLitters() {
     setForm((f) => ({ ...f, ...partial }))
   }
 
-  function onAdd(e) {
+  async function onAdd(e) {
     e.preventDefault()
     if (!form.damId || !form.sireId) {
       showToast(t('vendor.kennel.validation.parents'))
       return
     }
-    saveVendorLitter(store.id, form)
+    await saveVendorLitter(store.id, form)
     showToast(t('vendor.kennel.toastLitterSaved'))
     setForm(emptyLitter())
     setAdding(false)

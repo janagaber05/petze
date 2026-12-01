@@ -1,16 +1,20 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   deleteVendorParent,
   emptyVendorParentDraft,
+  fetchVendorParents,
   getVendorKennelRevision,
   getVendorParent,
   getVendorParents,
   saveVendorParent,
   subscribeVendorKennel,
+  vendorKennelParentsQueryKey,
 } from '../data/vendorKennel.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
 import './VendorKennel.css'
@@ -19,14 +23,20 @@ function VendorParents() {
   const { store } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const revision = useSyncExternalStore(
     subscribeVendorKennel,
     getVendorKennelRevision,
     getVendorKennelRevision,
   )
+  useQuery({
+    queryKey: vendorKennelParentsQueryKey(store?.id),
+    queryFn: () => fetchVendorParents(store.id),
+    enabled: live && Boolean(store?.id),
+  })
   const parents = useMemo(
     () => (store ? getVendorParents(store.id) : []),
-    [store?.id, revision],
+    [store?.id, revision, live],
   )
 
   const [editingId, setEditingId] = useState(null)
@@ -59,19 +69,19 @@ function VendorParents() {
     setForm((f) => ({ ...f, ...partial }))
   }
 
-  function onSave(e) {
+  async function onSave(e) {
     e.preventDefault()
     if (!form?.name?.trim()) {
       showToast(t('vendor.kennel.validation.parentName'))
       return
     }
-    saveVendorParent(store.id, editingId === 'new' ? null : editingId, form)
+    await saveVendorParent(store.id, editingId === 'new' ? null : editingId, form)
     showToast(t('vendor.kennel.toastParentSaved'))
     closeForm()
   }
 
-  function onDelete(id) {
-    deleteVendorParent(store.id, id)
+  async function onDelete(id) {
+    await deleteVendorParent(store.id, id)
     showToast(t('vendor.kennel.toastParentDeleted'))
     if (editingId === id) closeForm()
   }

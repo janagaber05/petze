@@ -1,10 +1,15 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { PharmacyRxThumb } from '../components/PharmacyThumb.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import {
+  canApprovePrescriptions,
+  fetchCanApprovePrescriptions,
+  fetchVendorPrescriptions,
   getPharmacyMedication,
   getRxSlaLabel,
   getVendorPrescription,
@@ -14,6 +19,8 @@ import {
   setPrescriptionStatus,
   syncRxPausedWithShift,
   updatePrescriptionChecklist,
+  vendorCanApproveRxQueryKey,
+  vendorPrescriptionsQueryKey,
 } from '../data/vendorPharmacy.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
 import './VendorPharmacy.css'
@@ -34,10 +41,23 @@ function VendorPrescriptions() {
   const [subFrom, setSubFrom] = useState('')
   const [subTo, setSubTo] = useState('')
 
+  const live = useLiveBackend()
   const storeId = store?.id
   const selectedId = params.get('id')
   const onShift = storeId ? isPharmacistOnShift(storeId) : false
   const paused = storeId ? syncRxPausedWithShift(storeId) : false
+
+  useQuery({
+    queryKey: vendorPrescriptionsQueryKey(storeId),
+    queryFn: () => fetchVendorPrescriptions(storeId),
+    enabled: live && Boolean(storeId),
+    refetchInterval: live ? 12_000 : false,
+  })
+  useQuery({
+    queryKey: vendorCanApproveRxQueryKey(storeId),
+    queryFn: () => fetchCanApprovePrescriptions(storeId),
+    enabled: live && Boolean(storeId),
+  })
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)
@@ -46,9 +66,10 @@ function VendorPrescriptions() {
 
   const list = useMemo(
     () => (storeId ? getVendorPrescriptions(storeId) : []),
-    [storeId, now],
+    [storeId, now, live],
   )
   const selected = selectedId ? getVendorPrescription(selectedId) : null
+  const canApprove = storeId ? canApprovePrescriptions(storeId) : false
 
   useEffect(() => {
     setZoom(1)
@@ -64,15 +85,24 @@ function VendorPrescriptions() {
     setParams(id ? { id } : {})
   }
 
-  function act(status, extra = {}) {
+  async function act(status, extra = {}) {
     if (!selected) return
-    if (!onShift) {
+    if (status === 'approved' && !canApprove) {
+      showToast(t('vendor.pharmacy.approvePharmacistOnly'))
+      return
+    }
+    if (!onShift && !live) {
       showToast(t('vendor.pharmacy.noPharmacistToast'))
       return
     }
-    const result = setPrescriptionStatus(selected.id, status, extra)
+    const result = await setPrescriptionStatus(selected.id, status, extra)
     if (!result?.ok) {
-      showToast(t('vendor.pharmacy.noPharmacistToast'))
+      const msg = String(result?.error || '')
+      showToast(
+        status === 'approved' || /verified licensed pharmacist/i.test(msg)
+          ? t('vendor.pharmacy.approvePharmacistOnly')
+          : t('vendor.pharmacy.noPharmacistToast'),
+      )
       return
     }
     showToast(t(`vendor.pharmacy.toast.${status}`))
@@ -188,8 +218,18 @@ function VendorPrescriptions() {
 
             <section className="card" style={{ padding: 16 }}>
               <h3>{t('vendor.pharmacy.actions')}</h3>
+              {!canApprove ? (
+                <p className="muted" style={{ marginBlockEnd: 10 }}>
+                  {t('vendor.pharmacy.approvePharmacistOnly')}
+                </p>
+              ) : null}
               <div className="vph-actions">
-                <button type="button" className="btn btn-primary" onClick={() => act('approved')}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canApprove}
+                  onClick={() => act('approved')}
+                >
                   {t('vendor.pharmacy.approve')}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setRejectOpen((o) => !o)}>

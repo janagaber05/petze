@@ -16,6 +16,9 @@ import {
   PHARMACY_FORMS,
   PHARMACY_SPECIES,
 } from './vendorPharmacyCatalog.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as PharmacyService from '../services/pharmacy.service.js'
 
 export {
   getPharmacyMedication,
@@ -24,6 +27,50 @@ export {
   PHARMACY_CATEGORIES,
   PHARMACY_FORMS,
   PHARMACY_SPECIES,
+}
+
+export const vendorPharmacistsQueryKey = (storeId) => ['vendor-pharmacists', storeId]
+export const vendorPrescriptionsQueryKey = (storeId) => ['vendor-prescriptions', storeId]
+export const vendorBatchesQueryKey = (storeId, filters = {}) => ['vendor-batches', storeId, filters]
+
+export async function fetchVendorPharmacists(storeId) {
+  if (!useLiveBackend()) return getVendorPharmacists(storeId)
+  const list = await PharmacyService.listPharmacists(storeId)
+  queryClient.setQueryData(vendorPharmacistsQueryKey(storeId), list)
+  return list
+}
+
+export const vendorCanApproveRxQueryKey = (storeId) => ['vendor-can-approve-rx', storeId]
+
+export async function fetchCanApprovePrescriptions(storeId) {
+  if (!useLiveBackend()) return isPharmacistOnShift(storeId)
+  const ok = await PharmacyService.canCurrentUserApprovePrescriptions(storeId)
+  queryClient.setQueryData(vendorCanApproveRxQueryKey(storeId), ok)
+  return ok
+}
+
+export function canApprovePrescriptions(storeId) {
+  if (useLiveBackend()) {
+    return Boolean(queryClient.getQueryData(vendorCanApproveRxQueryKey(storeId)))
+  }
+  return isPharmacistOnShift(storeId)
+}
+
+export async function fetchVendorPrescriptions(storeId, params = {}) {
+  if (!useLiveBackend()) return getVendorPrescriptions(storeId, params)
+  const list = await PharmacyService.listPrescriptions(storeId, params)
+  queryClient.setQueryData(vendorPrescriptionsQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchPharmacyBatches(storeId, filters = {}) {
+  if (!useLiveBackend()) return getPharmacyBatches(storeId, filters)
+  const list = await PharmacyService.listBatches(storeId, {
+    expiringSoonDays: filters.expiringSoon ? filters.withinDays || 30 : null,
+    productId: filters.productId || null,
+  })
+  queryClient.setQueryData(vendorBatchesQueryKey(storeId, filters), list)
+  return list
 }
 
 const STORE = 'nile-pharmacy'
@@ -141,6 +188,9 @@ const seedVendorPharmacists = [
 ]
 
 export function getVendorPharmacists(storeId = STORE) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorPharmacistsQueryKey(storeId)) || []
+  }
   return vendorPharmacists.filter((p) => p.storeId === storeId)
 }
 
@@ -149,10 +199,21 @@ export function getOnShiftPharmacists(storeId = STORE) {
 }
 
 export function isPharmacistOnShift(storeId = STORE) {
+  if (useLiveBackend()) {
+    // Owner/manager can review without an on-shift pharmacist row in live mode.
+    return true
+  }
   return getOnShiftPharmacists(storeId).length > 0
 }
 
 export function addVendorPharmacist(storeId, data) {
+  if (useLiveBackend()) {
+    return PharmacyService.addPharmacist(storeId, data).then(async (row) => {
+      await fetchVendorPharmacists(storeId)
+      bumpPharmacy()
+      return row
+    })
+  }
   const row = {
     id: `ph-${Date.now()}`,
     storeId,
@@ -164,6 +225,8 @@ export function addVendorPharmacist(storeId, data) {
     approvalsCount: 0,
     licenseFile: data.licenseFile || 'license.pdf',
     role: 'Pharmacist',
+    pendingVerification: true,
+    licenseStatus: 'pending',
   }
   vendorPharmacists = [...vendorPharmacists, row]
   bumpPharmacy()
@@ -171,6 +234,14 @@ export function addVendorPharmacist(storeId, data) {
 }
 
 export function setPharmacistOnShift(id, onShift) {
+  if (useLiveBackend()) {
+    return PharmacyService.setPharmacistOnShift(id, onShift).then(async (row) => {
+      const storeId = row?.storeId
+      if (storeId) await fetchVendorPharmacists(storeId)
+      bumpPharmacy()
+      return row
+    })
+  }
   vendorPharmacists = vendorPharmacists.map((p) => (p.id === id ? { ...p, onShift } : p))
   bumpPharmacy()
 }
@@ -237,6 +308,25 @@ function makeBatches() {
 const seedPharmacyBatches = makeBatches()
 
 export function getPharmacyBatches(storeId = STORE, filters = {}) {
+  if (useLiveBackend()) {
+    let list = queryClient.getQueryData(vendorBatchesQueryKey(storeId, filters)) ||
+      queryClient.getQueryData(vendorBatchesQueryKey(storeId, {})) ||
+      []
+    if (filters.expiringIn || filters.expiringSoon) {
+      const days = Number(filters.expiringIn || filters.withinDays || 30)
+      const now = Date.now()
+      list = list.filter((b) => {
+        if (b.expired || !b.expiry) return false
+        const left = (new Date(b.expiry).getTime() - now) / 86400000
+        return left >= 0 && left <= days
+      })
+    }
+    if (filters.expired) list = list.filter((b) => b.expired)
+    if (filters.lowStock) list = list.filter((b) => !b.expired && b.quantity > 0 && b.quantity <= 5)
+    if (filters.outOfStock) list = list.filter((b) => b.quantity <= 0)
+    if (filters.productId) list = list.filter((b) => b.productId === filters.productId)
+    return list
+  }
   let list = pharmacyBatches.filter((b) => b.storeId === storeId)
   const now = Date.now()
   if (filters.expiringIn) {
@@ -294,6 +384,13 @@ export function getOutOfStockCount(storeId = STORE) {
 }
 
 export function addPharmacyBatch(storeId, data) {
+  if (useLiveBackend()) {
+    return PharmacyService.addBatch(storeId, data).then(async (row) => {
+      await fetchPharmacyBatches(storeId)
+      bumpPharmacy()
+      return row
+    })
+  }
   const row = {
     id: `batch-${Date.now()}`,
     storeId,
@@ -310,6 +407,13 @@ export function addPharmacyBatch(storeId, data) {
 }
 
 export function adjustPharmacyBatch(batchId, qtyDelta, reason) {
+  if (useLiveBackend()) {
+    return PharmacyService.adjustBatch(batchId, qtyDelta).then(async (row) => {
+      if (row?.storeId) await fetchPharmacyBatches(row.storeId)
+      bumpPharmacy()
+      return row
+    })
+  }
   pharmacyBatches = pharmacyBatches.map((b) => {
     if (b.id !== batchId) return b
     return {
@@ -463,12 +567,26 @@ const seedVendorPrescriptions = [
 export const RX_REJECT_REASONS = ['unclear', 'expired', 'wrong_item', 'not_vet']
 
 export function getVendorPrescriptions(storeId, { status } = {}) {
+  if (useLiveBackend()) {
+    let list = queryClient.getQueryData(vendorPrescriptionsQueryKey(storeId)) || []
+    if (status) list = list.filter((p) => p.status === status)
+    return [...list].sort((a, b) => a.uploadedAtMs - b.uploadedAtMs)
+  }
   let list = vendorPrescriptions.filter((p) => p.storeId === storeId)
   if (status) list = list.filter((p) => p.status === status)
   return list.sort((a, b) => a.uploadedAtMs - b.uploadedAtMs)
 }
 
 export function getVendorPrescription(id) {
+  if (useLiveBackend()) {
+    const caches = queryClient.getQueriesData({ queryKey: ['vendor-prescriptions'] })
+    for (const [, list] of caches) {
+      if (!Array.isArray(list)) continue
+      const found = list.find((p) => p.id === id)
+      if (found) return found
+    }
+    return queryClient.getQueryData(['vendor-prescription', id]) || null
+  }
   return vendorPrescriptions.find((p) => p.id === id) || null
 }
 
@@ -503,6 +621,29 @@ function requirePharmacist(storeId) {
 }
 
 export function setPrescriptionStatus(id, status, extra = {}) {
+  if (useLiveBackend()) {
+    if (status === 'approved' || status === 'rejected') {
+      return PharmacyService.reviewPrescription(
+        id,
+        status,
+        extra.rejectReason || extra.reason || null,
+      )
+        .then(async (row) => {
+          queryClient.setQueryData(['vendor-prescription', id], row)
+          if (row?.storeId) await fetchVendorPrescriptions(row.storeId)
+          await queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })
+          bumpPharmacy()
+          return { ok: true, ...row }
+        })
+        .catch((err) => ({ ok: false, error: String(err?.message || err) }))
+    }
+    // needs_info / other — update request_info only (not via review RPC)
+    return PharmacyService.getPrescription(id).then(async (found) => {
+      if (!found) return null
+      bumpPharmacy()
+      return { ok: true, ...found, status: found.status, requestInfo: extra.requestInfo }
+    })
+  }
   const found = vendorPrescriptions.find((p) => p.id === id)
   if (!found) return null
   const gate = requirePharmacist(found.storeId)

@@ -37,7 +37,7 @@ export async function resolveStoreId(idOrSlug) {
   return data?.id || null
 }
 
-async function assertMember(storeId) {
+export async function assertMember(storeId) {
   const uuid = await resolveStoreId(storeId)
   if (!uuid) throw new Error('store_not_found')
   const supabase = getSupabase()
@@ -186,13 +186,23 @@ export async function getDashboardKpis(idOrSlug) {
   }
 }
 
-function mapVendorOrder(row, items = [], customer = null) {
+function mapVendorOrder(row, items = [], customer = null, rx = null) {
   const status = row.status === 'new' ? 'new' : row.status
+  const requiresRx = Boolean(row.requires_prescription)
+  let pharmacyStatus = null
+  if (requiresRx) {
+    if (rx?.status === 'approved') pharmacyStatus = 'approved'
+    else if (rx?.status === 'rejected') pharmacyStatus = 'rejected'
+    else pharmacyStatus = 'awaiting_approval'
+  }
   return {
     id: row.id,
     number: row.number || String(row.id).slice(0, 8),
     storeId: row.store_id,
     status,
+    requiresPrescription: requiresRx,
+    prescriptionId: row.prescription_id || null,
+    pharmacyStatus,
     placedAtMs: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
     promisedAtMs: row.scheduled_for ? new Date(row.scheduled_for).getTime() : null,
     customer: customer
@@ -265,7 +275,8 @@ export async function listOrders(idOrSlug, { tab, query, date, limit = 80 } = {}
       id, number, store_id, customer_id, status, fulfillment, payment_method,
       address_line, area_label, phone, customer_note, reject_reason,
       subtotal_amount, delivery_fee_amount, discount_amount, total_amount,
-      scheduled_for, accepted_at, ready_at, out_at, delivered_at, cancelled_at, created_at
+      scheduled_for, accepted_at, ready_at, out_at, delivered_at, cancelled_at, created_at,
+      prescription_id, requires_prescription
     `,
     )
     .eq('store_id', storeId)
@@ -315,8 +326,24 @@ export async function listOrders(idOrSlug, { tab, query, date, limit = 80 } = {}
     customers = new Map((pubs || []).map((p) => [p.id, p]))
   }
 
+  const rxIds = [...new Set(rows.map((r) => r.prescription_id).filter(Boolean))]
+  let rxBy = new Map()
+  if (rxIds.length) {
+    const { data: rxs } = await supabase
+      .from('prescriptions')
+      .select('id, status')
+      .in('id', rxIds)
+      .is('deleted_at', null)
+    rxBy = new Map((rxs || []).map((r) => [r.id, r]))
+  }
+
   let mapped = rows.map((row) =>
-    mapVendorOrder(row, itemsBy.get(row.id) || [], customers.get(row.customer_id)),
+    mapVendorOrder(
+      row,
+      itemsBy.get(row.id) || [],
+      customers.get(row.customer_id),
+      row.prescription_id ? rxBy.get(row.prescription_id) : null,
+    ),
   )
   // UI storeId stays as the requested slug/id for filtering parity
   mapped = mapped.map((o) => ({ ...o, storeId: idOrSlug }))
@@ -343,7 +370,8 @@ export async function getOrder(orderId) {
       id, number, store_id, customer_id, status, fulfillment, payment_method,
       address_line, area_label, phone, customer_note, reject_reason,
       subtotal_amount, delivery_fee_amount, discount_amount, total_amount,
-      scheduled_for, accepted_at, ready_at, out_at, delivered_at, cancelled_at, created_at
+      scheduled_for, accepted_at, ready_at, out_at, delivered_at, cancelled_at, created_at,
+      prescription_id, requires_prescription
     `,
     )
     .eq('id', orderId)
@@ -370,7 +398,16 @@ export async function getOrder(orderId) {
       .maybeSingle()
     customer = data
   }
-  return mapVendorOrder(row, items || [], customer)
+  let rx = null
+  if (row.prescription_id) {
+    const { data } = await supabase
+      .from('prescriptions')
+      .select('id, status')
+      .eq('id', row.prescription_id)
+      .maybeSingle()
+    rx = data
+  }
+  return mapVendorOrder(row, items || [], customer, rx)
 }
 
 async function transition(orderId, toStatus, note = null) {
@@ -953,7 +990,25 @@ export async function updateStoreSettings(idOrSlug, patch = {}) {
     const { error } = await supabase.from('stores').update(row).eq('id', storeId)
     if (error) throw new Error(error.message)
   }
-  return getMyStore(idOrSlug)
+
+  // Kennel vendors: keep kennels row in sync (is_verified stays staff-only).
+  const store = await getMyStore(idOrSlug)
+  if (store?.vendorType === 'kennel') {
+    const { updateKennelProfile } = await import('./vendorKennel.service.js')
+    await updateKennelProfile(idOrSlug, {
+      name: patch.name,
+      nameAr: patch.nameAr,
+      phone: patch.phone,
+      whatsapp: patch.whatsapp || patch.phone,
+      address: patch.address,
+      about: patch.description,
+      aboutAr: patch.descriptionAr,
+      cover: patch.cover,
+      logo: patch.logo,
+    })
+  }
+
+  return store
 }
 
 export async function setStoreOpenStatus(idOrSlug, status) {

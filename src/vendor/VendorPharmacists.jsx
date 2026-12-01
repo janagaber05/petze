@@ -1,13 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import {
   addVendorPharmacist,
+  fetchVendorPharmacists,
   getExpiringPharmacistLicenses,
   getVendorPharmacists,
   setPharmacistOnShift,
+  vendorPharmacistsQueryKey,
 } from '../data/vendorPharmacy.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
 import './VendorPharmacy.css'
@@ -16,6 +20,7 @@ function VendorPharmacists() {
   const { store } = useOutletContext()
   const { t, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({
@@ -27,21 +32,27 @@ function VendorPharmacists() {
     licenseFile: '',
   })
 
+  useQuery({
+    queryKey: vendorPharmacistsQueryKey(store?.id),
+    queryFn: () => fetchVendorPharmacists(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+
   if (!store) return null
   const list = getVendorPharmacists(store.id)
   const expiring = getExpiringPharmacistLicenses(store.id, 60)
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
     if (!form.name.trim() || !form.licenseNumber.trim() || !form.licenseExpiry) {
       showToast(t('vendor.pharmacy.pharmacistValidation'))
       return
     }
-    if (!form.licenseFile) {
+    if (!form.licenseFile && !live) {
       showToast(t('vendor.pharmacy.licenseRequired'))
       return
     }
-    addVendorPharmacist(store.id, form)
+    await addVendorPharmacist(store.id, form)
     setForm({
       name: '',
       licenseNumber: '',
@@ -155,6 +166,9 @@ function VendorPharmacists() {
                 <tr key={p.id}>
                   <td>
                     <strong>{p.name}</strong>
+                    {p.pendingVerification || p.licenseStatus === 'pending' ? (
+                      <span className="vph-tag lock"> {t('vendor.pharmacy.pendingVerification')}</span>
+                    ) : null}
                   </td>
                   <td>{p.licenseNumber}</td>
                   <td>

@@ -2,6 +2,54 @@ import { updateOfferStatus as updateAppOfferStatus } from './chat.js'
 import { DEMO_STORAGE_KEYS, loadDemo, saveDemo } from './demoPersist.js'
 import { patchMarketplaceListing } from './marketplace.js'
 import { notifyVendor } from './vendor.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as VendorKennelService from '../services/vendorKennel.service.js'
+
+export const vendorKennelParentsQueryKey = (storeId) => ['vendor-kennel-parents', storeId]
+export const vendorKennelLittersQueryKey = (storeId) => ['vendor-kennel-litters', storeId]
+export const vendorKennelListingsQueryKey = (storeId) => ['vendor-kennel-listings', storeId]
+export const vendorKennelProfileQueryKey = (storeId) => ['vendor-kennel-profile', storeId]
+
+export async function fetchVendorParents(storeId) {
+  if (!useLiveBackend()) return getVendorParents(storeId)
+  const list = await VendorKennelService.listParents(storeId)
+  queryClient.setQueryData(vendorKennelParentsQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorLitters(storeId) {
+  if (!useLiveBackend()) return getVendorLitters(storeId)
+  const list = await VendorKennelService.listLitters(storeId)
+  queryClient.setQueryData(vendorKennelLittersQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorListings(storeId) {
+  if (!useLiveBackend()) return getVendorListings(storeId)
+  const list = await VendorKennelService.listKennelListings(storeId)
+  queryClient.setQueryData(vendorKennelListingsQueryKey(storeId), list)
+  return list
+}
+
+export async function fetchVendorKennelProfile(storeId) {
+  if (!useLiveBackend()) return null
+  const profile = await VendorKennelService.getMyKennelProfile(storeId)
+  queryClient.setQueryData(vendorKennelProfileQueryKey(storeId), profile)
+  return profile
+}
+
+export function saveVendorKennelProfile(storeId, patch) {
+  if (useLiveBackend()) {
+    return VendorKennelService.updateKennelProfile(storeId, patch).then(async (profile) => {
+      queryClient.setQueryData(vendorKennelProfileQueryKey(storeId), profile)
+      bump()
+      return profile
+    })
+  }
+  bump()
+  return patch
+}
 
 let revision = 0
 const listeners = new Set()
@@ -380,18 +428,40 @@ export let vendorKennelChats = kennelStored.chats || seedVendorKennelChats
 export let vendorKennelRequests = kennelStored.requests || seedVendorKennelRequests
 
 export function getVendorListings(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorKennelListingsQueryKey(storeId)) || []
+  }
   return vendorListings.filter((l) => l.storeId === storeId)
 }
 
 export function getVendorListing(id) {
+  if (useLiveBackend()) {
+    const caches = queryClient.getQueriesData({ queryKey: ['vendor-kennel-listings'] })
+    for (const [, list] of caches) {
+      const found = Array.isArray(list) ? list.find((l) => l.id === id) : null
+      if (found) return found
+    }
+    return null
+  }
   return vendorListings.find((l) => l.id === id) || null
 }
 
 export function getVendorParents(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorKennelParentsQueryKey(storeId)) || []
+  }
   return vendorParents.filter((p) => p.storeId === storeId)
 }
 
 export function getVendorParent(id) {
+  if (useLiveBackend()) {
+    const caches = queryClient.getQueriesData({ queryKey: ['vendor-kennel-parents'] })
+    for (const [, list] of caches) {
+      const found = Array.isArray(list) ? list.find((p) => p.id === id) : null
+      if (found) return found
+    }
+    return null
+  }
   return vendorParents.find((p) => p.id === id) || null
 }
 
@@ -420,6 +490,13 @@ export function emptyVendorParentDraft(storeId, role = 'dam') {
 }
 
 export function saveVendorParent(storeId, parentId, draft) {
+  if (useLiveBackend()) {
+    return VendorKennelService.saveParent(storeId, parentId, draft).then(async (row) => {
+      await fetchVendorParents(storeId)
+      bump()
+      return row
+    })
+  }
   const photos = Array.isArray(draft.photos) && draft.photos.length ? draft.photos : [draft.photo].filter(Boolean)
   const health =
     typeof draft.healthText === 'string'
@@ -454,6 +531,13 @@ export function saveVendorParent(storeId, parentId, draft) {
 }
 
 export function deleteVendorParent(storeId, parentId) {
+  if (useLiveBackend()) {
+    return VendorKennelService.deleteParent(storeId, parentId).then(async () => {
+      await fetchVendorParents(storeId)
+      bump()
+      return true
+    })
+  }
   const before = vendorParents.length
   vendorParents = vendorParents.filter((p) => !(p.id === parentId && p.storeId === storeId))
   if (vendorParents.length === before) return false
@@ -581,6 +665,15 @@ function syncListingToMarketplace(listing) {
 }
 
 export function saveVendorListing(storeId, listingId, draft, { publish = false, goLive = false } = {}) {
+  if (useLiveBackend()) {
+    return VendorKennelService.saveKennelListing(storeId, listingId, draft, {
+      publish: Boolean(publish || goLive),
+    }).then(async (row) => {
+      await fetchVendorListings(storeId)
+      bump()
+      return row
+    })
+  }
   const photos = Array.isArray(draft.photos) && draft.photos.length ? draft.photos : [draft.photo].filter(Boolean)
   const photo = photos[0] || '/photos/buddy.jpg'
   const listingType = ['sale', 'adoption', 'swap'].includes(draft.listingType)
@@ -660,10 +753,20 @@ export function saveVendorListing(storeId, listingId, draft, { publish = false, 
 }
 
 export function getVendorLitters(storeId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(vendorKennelLittersQueryKey(storeId)) || []
+  }
   return vendorLitters.filter((l) => l.storeId === storeId)
 }
 
 export function saveVendorLitter(storeId, draft) {
+  if (useLiveBackend()) {
+    return VendorKennelService.saveLitter(storeId, draft).then(async (row) => {
+      await fetchVendorLitters(storeId)
+      bump()
+      return row
+    })
+  }
   const dam = getVendorParent(draft.damId)
   const sire = getVendorParent(draft.sireId)
   const damName = dam?.name || (draft.dam || '').trim() || 'Dam'

@@ -2338,6 +2338,8 @@ const ar = {
       pausedTitle: 'طلبات الوصفات متوقفة',
       pausedText: 'لا يوجد صيدلي في الوردية — تم إيقاف أصناف الوصفة في التطبيق.',
       noPharmacistToast: 'فقط الصيدلي المناوب يمكنه اعتماد الوصفات',
+      approvePharmacistOnly:
+        'فقط صيدلي مرخّص ومتحقق مرتبط بهذه الصيدلية يمكنه اعتماد الوصفات.',
       awaitingRxToast: 'الطلب مقفل حتى اعتماد الوصفة',
       awaitingApproval: 'بانتظار الاعتماد',
       rxTag: 'وصفة',
@@ -2422,6 +2424,7 @@ const ar = {
       pharmacistValidation: 'الاسم ورقم الترخيص وتاريخ الانتهاء مطلوبة',
       licenseAlert: 'ترخيص يقارب الانتهاء',
       pharmacistOnlyNote: 'الموظفون بدون دور صيدلي لا يمكنهم اعتماد الوصفات.',
+      pendingVerification: 'بانتظار التحقق',
       toastPharmacistAdded: 'تمت إضافة الصيدلي',
       toastShift: 'تم تحديث الوردية',
       inventorySub: 'المخزون حسب الدفعة مع توجيه FEFO.',

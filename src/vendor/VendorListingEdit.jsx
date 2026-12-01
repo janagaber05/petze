@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { BackIcon } from '../components/Icons.jsx'
@@ -5,10 +6,14 @@ import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useVendorDirty } from '../context/VendorDirtyContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getVendorVerificationStatus } from '../data/vendorAuth.js'
 import { canVendorAct } from '../data/vendorTypes.js'
 import {
   emptyVendorListingDraft,
+  fetchVendorListings,
+  fetchVendorLitters,
+  fetchVendorParents,
   getVendorKennelRevision,
   getVendorListing,
   getVendorLitters,
@@ -16,6 +21,9 @@ import {
   listingToDraft,
   saveVendorListing,
   subscribeVendorKennel,
+  vendorKennelListingsQueryKey,
+  vendorKennelLittersQueryKey,
+  vendorKennelParentsQueryKey,
 } from '../data/vendorKennel.js'
 import { formatMoney } from '../utils/money.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
@@ -29,7 +37,23 @@ function VendorListingEdit() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { setDirty, clearDirty, requestNavigate } = useVendorDirty()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendorKennel, getVendorKennelRevision, getVendorKennelRevision)
+  useQuery({
+    queryKey: vendorKennelListingsQueryKey(store?.id),
+    queryFn: () => fetchVendorListings(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+  useQuery({
+    queryKey: vendorKennelLittersQueryKey(store?.id),
+    queryFn: () => fetchVendorLitters(store.id),
+    enabled: live && Boolean(store?.id),
+  })
+  useQuery({
+    queryKey: vendorKennelParentsQueryKey(store?.id),
+    queryFn: () => fetchVendorParents(store.id),
+    enabled: live && Boolean(store?.id),
+  })
 
   const existing = !isNew ? getVendorListing(listingId) : null
   const litters = store ? getVendorLitters(store.id) : []
@@ -80,7 +104,7 @@ function VendorListingEdit() {
     requestNavigate('/vendor/listings')
   }
 
-  function persist({ publish }) {
+  async function persist({ publish }) {
     if (!form.title.trim()) {
       showToast(t('vendor.kennel.validation.title'))
       return
@@ -120,7 +144,7 @@ function VendorListingEdit() {
       return
     }
 
-    const saved = saveVendorListing(store.id, isNew ? null : listingId, form, {
+    const saved = await saveVendorListing(store.id, isNew ? null : listingId, form, {
       publish,
       goLive: publish && canPublish,
     })

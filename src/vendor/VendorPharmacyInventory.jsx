@@ -1,16 +1,20 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import {
   addPharmacyBatch,
   adjustPharmacyBatch,
+  fetchPharmacyBatches,
   getFefoHint,
   getPharmacyBatches,
   getPharmacyMedication,
   markBatchExpired,
   pharmacyMedications,
+  vendorBatchesQueryKey,
 } from '../data/vendorPharmacy.js'
 import VendorBreadcrumbs from './VendorBreadcrumbs.jsx'
 import './VendorPharmacy.css'
@@ -21,6 +25,7 @@ function VendorPharmacyInventory() {
   const { store } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const [filter, setFilter] = useState('30')
   const [addOpen, setAddOpen] = useState(false)
@@ -32,22 +37,35 @@ function VendorPharmacyInventory() {
     location: 'Shelf A1',
   })
 
+  const batchFilters = useMemo(() => {
+    if (filter === 'expired') return { expired: true }
+    if (filter === 'low') return { lowStock: true }
+    if (filter === 'out') return { outOfStock: true }
+    return { expiringSoon: true, withinDays: Number(filter), expiringIn: Number(filter) }
+  }, [filter])
+
+  useQuery({
+    queryKey: vendorBatchesQueryKey(store?.id, batchFilters),
+    queryFn: () => fetchPharmacyBatches(store.id, batchFilters),
+    enabled: live && Boolean(store?.id),
+  })
+
   const batches = useMemo(() => {
     if (!store) return []
     if (filter === 'expired') return getPharmacyBatches(store.id, { expired: true })
     if (filter === 'low') return getPharmacyBatches(store.id, { lowStock: true })
     if (filter === 'out') return getPharmacyBatches(store.id, { outOfStock: true })
     return getPharmacyBatches(store.id, { expiringIn: Number(filter) })
-  }, [store?.id, filter])
+  }, [store?.id, filter, live])
 
   const fefoSample = getFefoHint(pharmacyMedications[0]?.id)
 
   if (!store) return null
 
-  function onAdd(e) {
+  async function onAdd(e) {
     e.preventDefault()
     if (!form.productId || !form.expiry) return
-    addPharmacyBatch(store.id, {
+    await addPharmacyBatch(store.id, {
       ...form,
       quantity: Number(form.quantity) || 0,
     })

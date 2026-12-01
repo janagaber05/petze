@@ -1,8 +1,10 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BellIcon,
   CheckIcon,
@@ -19,6 +21,7 @@ import {
 } from '../components/Icons.jsx'
 import {
   deleteNotification,
+  fetchNotifications,
   filterNotifications,
   getFilterUnreadCounts,
   getPushEnabled,
@@ -28,6 +31,7 @@ import {
   muteNotificationType,
   notificationFilters,
   notifications as notificationsSource,
+  notificationsQueryKey,
   setPushEnabled,
   subscribeNotifications,
   toggleNotificationRead,
@@ -57,6 +61,8 @@ function getSnapshot() {
 function getPushSnapshot() {
   return getPushEnabled()
 }
+
+// live list injected below in Notifications()
 
 function TypeGlyph({ type }) {
   const meta = typeMeta[type] || typeMeta.system
@@ -278,8 +284,18 @@ function NotificationsSkeleton() {
 
 function Notifications() {
   const navigate = useNavigate()
-  const { t, tOr } = useLocale()
-  const list = useSyncExternalStore(subscribeNotifications, getSnapshot, getSnapshot)
+  const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
+  const queryClient = useQueryClient()
+  const mockList = useSyncExternalStore(subscribeNotifications, getSnapshot, getSnapshot)
+  const notifQuery = useQuery({
+    queryKey: notificationsQueryKey({ locale }),
+    queryFn: () => fetchNotifications({ locale }),
+    enabled: live,
+    refetchOnWindowFocus: true,
+    refetchInterval: live ? 20_000 : false,
+  })
+  const list = live ? notifQuery.data || [] : mockList
   const pushEnabled = useSyncExternalStore(subscribeNotifications, getPushSnapshot, getPushSnapshot)
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(true)
@@ -290,9 +306,13 @@ function Notifications() {
   const pullRef = useRef(null)
 
   useEffect(() => {
+    if (live) {
+      setLoading(notifQuery.isLoading)
+      return undefined
+    }
     const timer = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [live, notifQuery.isLoading])
 
   const filtered = filterNotifications(list, filter)
   const groups = groupNotifications(filtered)
@@ -304,7 +324,9 @@ function Notifications() {
 
 
   function openItem(item) {
-    markNotificationRead(item.id, true)
+    Promise.resolve(markNotificationRead(item.id, true)).then(() => {
+      if (live) queryClient.invalidateQueries({ queryKey: notificationsQueryKey({ locale }) })
+    })
     if (item.to) navigate(item.to)
   }
 

@@ -1,10 +1,13 @@
-import { useSyncExternalStore } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  fetchNotificationSettings,
   getNotificationSettings,
   subscribeProfile,
   updateNotificationSettings,
 } from '../data/profile.js'
+import { useLiveBackend } from '../lib/env.js'
 import SubHeader from '../components/SubHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import './NotificationSettings.css'
@@ -37,7 +40,18 @@ function ToggleRow({ title, caption, on, onToggle, locked = false }) {
 function NotificationSettings() {
   const navigate = useNavigate()
   const { t } = useLocale()
-  const settings = useSyncExternalStore(subscribeProfile, getSnapshot, getSnapshot)
+  const live = useLiveBackend()
+  const mockSettings = useSyncExternalStore(subscribeProfile, getSnapshot, getSnapshot)
+  const settingsQuery = useQuery({
+    queryKey: ['notification-settings'],
+    queryFn: () => fetchNotificationSettings(),
+    enabled: live,
+  })
+  const settings = live ? settingsQuery.data || mockSettings : mockSettings
+
+  useEffect(() => {
+    if (live) fetchNotificationSettings().catch(() => {})
+  }, [live])
 
   function goBack() {
     if (window.history.length > 1) navigate(-1)

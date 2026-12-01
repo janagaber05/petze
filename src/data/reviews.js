@@ -1,8 +1,45 @@
 import { canCustomerPost } from './adminUsers.js'
 import { DEMO_STORAGE_KEYS, ensureDemoVersion } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ReviewsService from '../services/reviews.service.js'
 
 const STORAGE_KEY = DEMO_STORAGE_KEYS.reviews
 const listeners = new Set()
+
+export const reviewsForQueryKey = (type, id) => ['reviews-for', type, id]
+export const myReviewsQueryKey = ['my-reviews']
+
+export async function fetchReviewsFor(type, targetId) {
+  if (!useLiveBackend()) return getReviewsForMock(type, targetId)
+  return ReviewsService.listReviewsFor(type, targetId)
+}
+
+export async function fetchMyReviewsLive() {
+  if (!useLiveBackend()) return []
+  return ReviewsService.listMyReviews()
+}
+
+export async function createReviewLive(payload) {
+  if (!useLiveBackend()) return addReviewMock(payload)
+  return ReviewsService.createReview({
+    type: payload.type,
+    targetId: payload.targetId,
+    rating: payload.rating,
+    body: payload.text,
+    tags: payload.tags,
+    photos: payload.photos,
+    anonymous: payload.anonymous,
+    orderId: payload.orderId,
+  })
+}
+
+export async function replyToReviewLive(reviewId, replyText) {
+  if (!useLiveBackend()) {
+    return updateReview(reviewId, { reply: replyText, replyFrom: 'Team' })
+  }
+  return ReviewsService.replyToReview(reviewId, replyText)
+}
 
 export const starLabels = ['Poor', 'Fair', 'Good', 'Very good', 'Excellent']
 
@@ -78,10 +115,17 @@ export function subscribeReviews(listener) {
   return () => listeners.delete(listener)
 }
 
-export function getReviewsFor(type, targetId) {
+function getReviewsForMock(type, targetId) {
   return extras.filter(
     (item) => item.type === type && item.targetId === targetId && !item.hidden,
   )
+}
+
+export function getReviewsFor(type, targetId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(reviewsForQueryKey(type, targetId)) || []
+  }
+  return getReviewsForMock(type, targetId)
 }
 
 export function getAllReviews() {
@@ -130,8 +174,7 @@ function formatReviewDate(date = new Date()) {
   })
 }
 
-export function addReview({
-
+function addReviewMock({
   type,
   targetId,
   rating,
@@ -170,6 +213,11 @@ export function addReview({
       .catch(() => {})
   }
   return review
+}
+
+export function addReview(payload) {
+  if (useLiveBackend()) return createReviewLive(payload)
+  return addReviewMock(payload)
 }
 
 /** Upsert a vendor-panel review (with optional reply) into the shared reviews store */

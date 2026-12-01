@@ -1,11 +1,57 @@
 import { DEMO_STORAGE_KEYS, loadDemo, saveDemo } from './demoPersist.js'
 import { getListing, marketplaceListings } from './marketplace.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as ChatService from '../services/chat.service.js'
 
 const chatListeners = new Set()
 
 export function subscribeChat(listener) {
   chatListeners.add(listener)
   return () => chatListeners.delete(listener)
+}
+
+export const inboxQueryKey = (params = {}) => ['chat-inbox', params]
+export const conversationQueryKey = (id) => ['chat-conversation', id]
+
+export async function fetchInboxThreads(params = {}) {
+  if (!useLiveBackend()) return getInboxThreadsMock(params)
+  return ChatService.listInbox(params)
+}
+
+export async function fetchConversation(chatId, state = {}) {
+  if (!useLiveBackend()) return getConversationMock(chatId, state)
+  return ChatService.getOrStartConversation(chatId, state)
+}
+
+export async function sendChatMessageLive(conversationId, payload) {
+  if (!useLiveBackend()) return null
+  return ChatService.sendMessage(conversationId, payload)
+}
+
+export async function markChatReadLive(conversationId) {
+  if (!useLiveBackend()) return null
+  return ChatService.markRead(conversationId)
+}
+
+export async function setChatMutedLive(conversationId, muted) {
+  if (!useLiveBackend()) return null
+  return ChatService.setMuted(conversationId, muted)
+}
+
+export async function setChatArchivedLive(conversationId, archived) {
+  if (!useLiveBackend()) return null
+  return ChatService.setArchived(conversationId, archived)
+}
+
+export async function setChatBlockedLive(conversationId, blocked) {
+  if (!useLiveBackend()) return null
+  return ChatService.setBlocked(conversationId, blocked)
+}
+
+export async function startConversationLive(opts) {
+  if (!useLiveBackend()) return null
+  return ChatService.startConversation(opts)
 }
 
 function persistChat() {
@@ -279,7 +325,7 @@ const seedConversations = [
 
 export let conversations = loadDemo(DEMO_STORAGE_KEYS.chat, seedConversations)
 
-export function getInboxThreads({ filter = 'all', query = '' } = {}) {
+function getInboxThreadsMock({ filter = 'all', query = '' } = {}) {
   const q = query.trim().toLowerCase()
   return conversations
     .filter((thread) => !thread.archived)
@@ -305,7 +351,14 @@ export function getInboxThreads({ filter = 'all', query = '' } = {}) {
     }))
 }
 
-export function getConversation(chatId, state = {}) {
+export function getInboxThreads(params = {}) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(inboxQueryKey(params)) || []
+  }
+  return getInboxThreadsMock(params)
+}
+
+function getConversationMock(chatId, state = {}) {
   const byId = conversations.find((c) => c.id === chatId)
   if (byId) {
     return {
@@ -390,6 +443,13 @@ export function getConversation(chatId, state = {}) {
   }
 }
 
+export function getConversation(chatId, state = {}) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(conversationQueryKey(chatId)) || null
+  }
+  return getConversationMock(chatId, state)
+}
+
 export function formatNow() {
   return new Date().toLocaleTimeString('en-US', {
     hour: 'numeric',
@@ -402,6 +462,10 @@ export function nextAutoReply(index) {
 }
 
 export function marketplaceHasUnread() {
+  if (useLiveBackend()) {
+    const threads = queryClient.getQueryData(inboxQueryKey({})) || []
+    return threads.some((c) => c.unread > 0 && !c.archived)
+  }
   return conversations.some((c) => c.unread > 0 && !c.archived)
 }
 

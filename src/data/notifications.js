@@ -1,7 +1,45 @@
 import { DEMO_STORAGE_KEYS, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as NotificationsService from '../services/notifications.service.js'
 
 const listeners = new Set()
 const STORAGE_KEY = 'petze.notifications.state'
+
+export const notificationsQueryKey = (params = {}) => ['notifications', params]
+
+export async function fetchNotifications(params = {}) {
+  if (!useLiveBackend()) return notifications
+  return NotificationsService.listNotifications(params)
+}
+
+export async function markNotificationReadLive(id, read = true) {
+  if (!useLiveBackend()) return markNotificationReadMock(id, read)
+  await NotificationsService.markRead(id, read)
+  return true
+}
+
+export async function markAllNotificationsReadLive() {
+  if (!useLiveBackend()) return markAllNotificationsReadMock()
+  await NotificationsService.markAllRead()
+  return true
+}
+
+export async function deleteNotificationLive(id) {
+  if (!useLiveBackend()) return deleteNotificationMock(id)
+  await NotificationsService.softDelete(id)
+  return true
+}
+
+export async function fetchNotificationSettingsLive() {
+  if (!useLiveBackend()) return null
+  return NotificationsService.getNotificationSettings()
+}
+
+export async function updateNotificationSettingsLive(patch) {
+  if (!useLiveBackend()) return null
+  return NotificationsService.updateNotificationSettings(patch)
+}
 
 export const notificationFilters = [
   { id: 'all', label: 'All' },
@@ -452,7 +490,7 @@ export function groupNotifications(list) {
     .filter((group) => group.items.length)
 }
 
-export function markNotificationRead(id, read = true) {
+function markNotificationReadMock(id, read = true) {
   overrides = {
     ...overrides,
     unread: { ...overrides.unread, [id]: !read },
@@ -461,7 +499,12 @@ export function markNotificationRead(id, read = true) {
   return refresh()
 }
 
-export function markAllNotificationsRead() {
+export function markNotificationRead(id, read = true) {
+  if (useLiveBackend()) return markNotificationReadLive(id, read)
+  return markNotificationReadMock(id, read)
+}
+
+function markAllNotificationsReadMock() {
   const unreadMap = { ...overrides.unread }
   notifications.forEach((item) => {
     unreadMap[item.id] = false
@@ -471,18 +514,28 @@ export function markAllNotificationsRead() {
   return refresh()
 }
 
+export function markAllNotificationsRead() {
+  if (useLiveBackend()) return markAllNotificationsReadLive()
+  return markAllNotificationsReadMock()
+}
+
 export function toggleNotificationRead(id) {
   const current = notifications.find((item) => item.id === id)
   return markNotificationRead(id, Boolean(current?.unread))
 }
 
-export function deleteNotification(id) {
+function deleteNotificationMock(id) {
   overrides = {
     ...overrides,
     deleted: [...new Set([...overrides.deleted, id])],
   }
   writeOverrides(overrides)
   return refresh()
+}
+
+export function deleteNotification(id) {
+  if (useLiveBackend()) return deleteNotificationLive(id)
+  return deleteNotificationMock(id)
 }
 
 export function muteNotificationType(type) {

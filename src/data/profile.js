@@ -1,5 +1,15 @@
 import { getPetSummaries } from './pets.js'
 import { AREAS } from '../utils/areas.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import {
+  fetchMyReviewsLive,
+  myReviewsQueryKey,
+} from './reviews.js'
+import {
+  fetchNotificationSettingsLive,
+  updateNotificationSettingsLive,
+} from './notifications.js'
 
 const STORAGE_KEY = 'petze.profile'
 const listeners = new Set()
@@ -605,10 +615,21 @@ export function deleteAddress(id) {
 }
 
 export function getNotificationSettings() {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(['notification-settings']) || notificationSettings
+    )
+  }
   return notificationSettings
 }
 
 export function updateNotificationSettings(patch) {
+  if (useLiveBackend()) {
+    return updateNotificationSettingsLive(patch).then((next) => {
+      queryClient.setQueryData(['notification-settings'], next)
+      return next
+    })
+  }
   notificationSettings = {
     ...notificationSettings,
     ...patch,
@@ -626,6 +647,13 @@ export function updateNotificationSettings(patch) {
   writeStore()
   notify()
   return notificationSettings
+}
+
+export async function fetchNotificationSettings() {
+  if (!useLiveBackend()) return getNotificationSettings()
+  const settings = await fetchNotificationSettingsLive()
+  queryClient.setQueryData(['notification-settings'], settings)
+  return settings
 }
 
 function detectCardBrand(number) {
@@ -790,7 +818,31 @@ export function saveItem(kind, id) {
 }
 
 export function getMyReviews() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(myReviewsQueryKey) || []
+  }
   return snapshots.myReviews
+}
+
+export async function fetchMyReviews() {
+  if (!useLiveBackend()) return getMyReviews()
+  const list = await fetchMyReviewsLive()
+  const mapped = list.map((r) => ({
+    id: r.id,
+    type: r.type,
+    targetId: r.targetId,
+    businessName: r.name,
+    businessPhoto: r.avatar,
+    verified: false,
+    rating: r.rating,
+    date: r.date,
+    text: r.text || '',
+    photos: r.photos || [],
+    tags: r.tags || [],
+    anonymous: Boolean(r.anonymous),
+  }))
+  queryClient.setQueryData(myReviewsQueryKey, mapped)
+  return mapped
 }
 
 export function getMyReview(id) {
@@ -798,6 +850,25 @@ export function getMyReview(id) {
 }
 
 export function addMyReview(review) {
+  if (useLiveBackend()) {
+    const next = {
+      id: review.id,
+      type: review.type,
+      targetId: review.targetId,
+      businessName: review.businessName,
+      businessPhoto: review.businessPhoto,
+      verified: Boolean(review.verified),
+      rating: review.rating,
+      date: review.date,
+      text: review.text || '',
+      photos: [...(review.photos || [])],
+      tags: [...(review.tags || [])],
+      anonymous: Boolean(review.anonymous),
+    }
+    const prev = queryClient.getQueryData(myReviewsQueryKey) || []
+    queryClient.setQueryData(myReviewsQueryKey, [next, ...prev.filter((item) => item.id !== next.id)])
+    return next
+  }
   const next = {
     id: review.id || `my-rev-${Date.now().toString(36)}`,
     type: review.type,

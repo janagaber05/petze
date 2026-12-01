@@ -10,6 +10,7 @@ All Supabase / R2 access lives here. Screens and `src/data/*` modules call these
 | `stores.service.js` / `cart.service.js` / `orders.service.js` | Order Now — stores, cart sync, `place_order` / `preview_promo` / `submit_prescription` |
 | `providers.service.js` / `sos.service.js` | Services directory + SOS nearest vets/partners + stray reports |
 | `places.service.js` / `lostfound.service.js` | Places + Lost & Found (public map, sightings, share/phone RPCs) |
+| `chat.service.js` / `reviews.service.js` / `notifications.service.js` | Chat RPCs, create_review, notifications + settings |
 | `…` | Added per domain in Phase 4 |
 
 While `VITE_USE_MOCK=true` (default), `src/data/*` keeps using localStorage seeds. Set `VITE_USE_MOCK=false` after Phase 2–3 to route through services.

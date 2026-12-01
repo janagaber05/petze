@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import { StarIcon, TrashIcon, VerifiedIcon } from '../components/Icons.jsx'
 import {
   deleteMyReview,
+  fetchMyReviews,
   getMyReviews,
   subscribeProfile,
 } from '../data/profile.js'
+import { myReviewsQueryKey } from '../data/reviews.js'
+import { useLiveBackend } from '../lib/env.js'
 import SubHeader from '../components/SubHeader.jsx'
 import './MyReviews.css'
 
@@ -35,7 +39,14 @@ function editPath(review) {
 
 function MyReviews() {
   const navigate = useNavigate()
-  const reviews = useSyncExternalStore(subscribeProfile, getSnapshot, getSnapshot)
+  const live = useLiveBackend()
+  const mockReviews = useSyncExternalStore(subscribeProfile, getSnapshot, getSnapshot)
+  const myQuery = useQuery({
+    queryKey: myReviewsQueryKey,
+    queryFn: () => fetchMyReviews(),
+    enabled: live,
+  })
+  const reviews = live ? myQuery.data || [] : mockReviews
   const [deleteTarget, setDeleteTarget] = useState(null)
 
   function goBack() {

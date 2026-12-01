@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   ArchiveIcon,
   ChatIcon,
@@ -11,7 +13,14 @@ import {
   TrashIcon,
   VerifiedIcon,
 } from '../components/Icons.jsx'
-import { getInboxThreads, inboxFilters } from '../data/chat.js'
+import {
+  fetchInboxThreads,
+  getInboxThreads,
+  inboxFilters,
+  inboxQueryKey,
+  setChatArchivedLive,
+  setChatMutedLive,
+} from '../data/chat.js'
 import './ChatInbox.css'
 
 const ACTION_WIDTH = 216
@@ -128,13 +137,23 @@ function InboxRow({ thread, onArchive, onMute, onDelete }) {
 
 function ChatInbox() {
   const { t } = useLocale()
+  const live = useLiveBackend()
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [hidden, setHidden] = useState([])
   const [muted, setMuted] = useState([])
   const [selectMode, setSelectMode] = useState(false)
 
-  const threads = getInboxThreads({ filter, query }).filter((thread) => !hidden.includes(thread.id))
+  const inboxQuery = useQuery({
+    queryKey: inboxQueryKey({ filter, query }),
+    queryFn: () => fetchInboxThreads({ filter, query }),
+    enabled: live,
+    refetchOnWindowFocus: true,
+    refetchInterval: live ? 20_000 : false,
+  })
+  const threads = (live ? inboxQuery.data || [] : getInboxThreads({ filter, query })).filter(
+    (thread) => !hidden.includes(thread.id),
+  )
 
   return (
     <div className="chat-inbox">
@@ -188,10 +207,17 @@ function ChatInbox() {
                 ...thread,
                 muted: muted.includes(thread.id) || thread.muted,
               }}
-              onArchive={(id) => setHidden((prev) => [...prev, id])}
-              onMute={(id) =>
+              onArchive={(id) => {
+                setHidden((prev) => [...prev, id])
+                if (live) setChatArchivedLive(id, true).catch(() => {})
+              }}
+              onMute={(id) => {
                 setMuted((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-              }
+                if (live) {
+                  const next = !muted.includes(id)
+                  setChatMutedLive(id, next).catch(() => {})
+                }
+              }}
               onDelete={(id) => setHidden((prev) => [...prev, id])}
             />
           ))}

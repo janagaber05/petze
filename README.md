@@ -35,4 +35,5 @@ Local auth uses SMS `test_otp` and has email confirmations off for fast demos. B
 - TODO: Before launch: rate-limit `stray_reports` inserts (e.g. 5/hour per user).
 - TODO: Before launch: replace `tile.openstreetmap.org` with a production tile provider (MapTiler / Stadia / Mapbox) — OSM’s public tiles aren’t for app traffic.
 - TODO: Before launch: rate-limit `get_lost_found_phone` (e.g. 20/hour per user).
+- TODO: Later: paginate chat inbox (and conversation messages) for large threads.
 

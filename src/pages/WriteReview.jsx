@@ -119,45 +119,52 @@ function WriteReview() {
     )
   }
 
-  function submit() {
+  async function submit() {
     if (!canSubmit || !canCustomerPost()) return
     setSubmitting(true)
-    const session = getAuthSession()
-    const authorName =
-      [session.firstName, session.lastName].filter(Boolean).join(' ') || 'You'
-    const payload = {
-      type: target.type,
-      targetId: target.id,
-      rating,
-      tags,
-      text: text.trim().slice(0, MAX_TEXT),
-      photos,
-      anonymous,
-      businessName: target.name,
-      businessPhoto: target.photo,
-      verified: target.verified,
-    }
+    try {
+      const session = getAuthSession()
+      const authorName =
+        [session.firstName, session.lastName].filter(Boolean).join(' ') || 'You'
+      const payload = {
+        type: target.type,
+        targetId: target.id,
+        rating,
+        tags,
+        text: text.trim().slice(0, MAX_TEXT),
+        photos,
+        anonymous,
+        businessName: target.name,
+        businessPhoto: target.photo,
+        verified: target.verified,
+        orderId: location.state?.orderId || null,
+      }
 
-    if (isEdit) {
-      updateMyReview(editReview.id, payload)
-    } else {
-      const posted = addReview({
-        ...payload,
-        authorName,
-        authorAvatar: session.avatar || '/photos/avatar.jpg',
-      })
-      addMyReview({
-        ...payload,
-        id: posted.id,
-        date: posted.date,
-      })
-    }
+      if (isEdit) {
+        await updateMyReview(editReview.id, payload)
+      } else {
+        const posted = await addReview({
+          ...payload,
+          authorName,
+          authorAvatar: session.avatar || '/photos/avatar.jpg',
+        })
+        if (posted?.error) throw new Error(posted.error)
+        addMyReview({
+          ...payload,
+          id: posted.id,
+          date: posted.date,
+        })
+      }
 
-    setToast(isEdit ? 'Review updated' : 'Thanks — your review was posted')
-    window.setTimeout(() => {
-      if (isEdit) navigate('/profile/reviews', { replace: true })
-      else goBack()
-    }, 900)
+      setToast(isEdit ? 'Review updated' : 'Thanks — your review was posted')
+      window.setTimeout(() => {
+        if (isEdit) navigate('/profile/reviews', { replace: true })
+        else goBack()
+      }, 900)
+    } catch (err) {
+      setToast(err?.message || 'Could not post review')
+      setSubmitting(false)
+    }
   }
 
   if (!canCustomerPost()) {

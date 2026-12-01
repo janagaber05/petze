@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -20,16 +21,23 @@ import {
 } from '../components/Icons.jsx'
 import {
   attachActions,
+  conversationQueryKey,
+  fetchConversation,
   formatNow,
   getConversation,
+  markChatReadLive,
   nextAutoReply,
   quickReplies,
+  sendChatMessageLive,
+  setChatBlockedLive,
+  setChatMutedLive,
   updateOfferStatus,
 } from '../data/chat.js'
 import CustomerRestrictedNotice from '../components/CustomerRestrictedNotice.jsx'
 import { canCustomerPost } from '../data/adminUsers.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import './ChatConversation.css'
 
 const SAFETY_KEY = 'petze-chat-safety-dismissed'
@@ -40,12 +48,21 @@ function ChatConversation() {
   const navigate = useNavigate()
   const { t } = useLocale()
   const { showToast } = useToast()
-  const seed = useMemo(
-    () => getConversation(chatId, location.state || {}),
-    [chatId, location.state],
-  )
+  const live = useLiveBackend()
+  const queryClient = useQueryClient()
+  const convoQuery = useQuery({
+    queryKey: conversationQueryKey(chatId),
+    queryFn: () => fetchConversation(chatId, location.state || {}),
+    enabled: live && Boolean(chatId),
+    refetchOnWindowFocus: true,
+    refetchInterval: live ? 12_000 : false,
+  })
+  const seed = useMemo(() => {
+    if (live) return convoQuery.data || { messages: [], peer: {}, listing: null }
+    return getConversation(chatId, location.state || {})
+  }, [live, convoQuery.data, chatId, location.state])
 
-  const [messages, setMessages] = useState(seed.messages)
+  const [messages, setMessages] = useState(seed.messages || [])
   const [draft, setDraft] = useState('')
   const [typing, setTyping] = useState(false)
   const [blocked, setBlocked] = useState(Boolean(seed.blocked))
@@ -64,18 +81,25 @@ function ChatConversation() {
   const [actionMsg, setActionMsg] = useState(null)
   const [lightbox, setLightbox] = useState(null)
   const [replyIndex, setReplyIndex] = useState(0)
-  const [showQuick, setShowQuick] = useState(seed.isNew || seed.messages.length <= 1)
+  const [showQuick, setShowQuick] = useState(seed.isNew || (seed.messages || []).length <= 1)
 
   const scrollerRef = useRef(null)
   const listingUnavailable =
     seed.listing && (seed.listing.status === 'sold' || seed.listing.status === 'adopted')
+  const conversationId = seed.id || (live ? null : chatId)
 
   useEffect(() => {
-    setMessages(seed.messages)
+    setMessages(seed.messages || [])
     setBlocked(Boolean(seed.blocked))
     setMuted(Boolean(seed.muted))
-    setShowQuick(seed.isNew || seed.messages.length <= 1)
+    setShowQuick(seed.isNew || (seed.messages || []).length <= 1)
   }, [seed])
+
+  useEffect(() => {
+    if (!live || !conversationId) return undefined
+    markChatReadLive(conversationId).catch(() => {})
+    return undefined
+  }, [live, conversationId])
 
   useEffect(() => {
     const node = scrollerRef.current
@@ -97,10 +121,28 @@ function ChatConversation() {
     }
   }
 
-  function pushMine(message) {
+  async function pushMine(message) {
     if (!canCustomerPost()) {
       showToast(t('admin.userBanner.defaultReason'))
       return null
+    }
+    if (live) {
+      if (!conversationId) return null
+      try {
+        const sent = await sendChatMessageLive(conversationId, {
+          type: message.type || 'text',
+          body: message.text || null,
+          photoUrl: message.image || null,
+          payload: message.amount != null ? { amount: message.amount } : {},
+        })
+        setMessages((prev) => [...prev, sent])
+        setShowQuick(false)
+        queryClient.invalidateQueries({ queryKey: conversationQueryKey(chatId) })
+        return sent
+      } catch (err) {
+        showToast(err?.message || 'Could not send')
+        return null
+      }
     }
     const next = {
       id: `local-${Date.now()}`,
@@ -125,7 +167,7 @@ function ChatConversation() {
   }
 
   function scheduleReply() {
-    if (blocked) return
+    if (blocked || live) return
     setTyping(true)
     const reply = nextAutoReply(replyIndex)
     setReplyIndex((v) => v + 1)
@@ -318,7 +360,14 @@ function ChatConversation() {
       ) : blocked ? (
         <div className="chat-blocked-bar">
           You blocked this user ·{' '}
-          <button type="button" className="text-link" onClick={() => setBlocked(false)}>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              setBlocked(false)
+              if (live && conversationId) setChatBlockedLive(conversationId, false).catch(() => {})
+            }}
+          >
             Unblock
           </button>
         </div>
@@ -383,7 +432,11 @@ function ChatConversation() {
           type="button"
           className="sheet-action"
           onClick={() => {
-            setMuted((v) => !v)
+            setMuted((v) => {
+              const next = !v
+              if (live && conversationId) setChatMutedLive(conversationId, next).catch(() => {})
+              return next
+            })
             setMenuOpen(false)
           }}
         >
@@ -395,6 +448,7 @@ function ChatConversation() {
           className="sheet-action"
           onClick={() => {
             setBlocked(true)
+            if (live && conversationId) setChatBlockedLive(conversationId, true).catch(() => {})
             setMenuOpen(false)
           }}
         >

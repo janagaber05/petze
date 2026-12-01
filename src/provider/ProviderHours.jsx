@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useProviderDirty } from '../context/ProviderDirtyContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
+  fetchProviderHours,
   getProviderHours,
   getProviderPanelRevision,
   isEmergencyAvailable,
+  providerHoursQueryKey,
   setEmergencyAvailable,
   setProviderHours,
   subscribeProviderPanel,
@@ -65,7 +69,13 @@ function ProviderHours() {
   const { t } = useLocale()
   const { showToast } = useToast()
   const { setDirty, clearDirty } = useProviderDirty()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  const hoursQuery = useQuery({
+    queryKey: providerHoursQueryKey(provider?.id),
+    queryFn: () => fetchProviderHours(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [form, setForm] = useState(null)
   const [savedSnap, setSavedSnap] = useState(null)
   const [errors, setErrors] = useState({})
@@ -75,7 +85,9 @@ function ProviderHours() {
       setForm(null)
       return
     }
-    const raw = clone(getProviderHours(provider.id))
+    const raw = clone(
+      live ? hoursQuery.data || getProviderHours(provider.id) : getProviderHours(provider.id),
+    )
     const next = {
       ...raw,
       week: (raw.week || []).map(normalizeDay),
@@ -84,7 +96,7 @@ function ProviderHours() {
     setSavedSnap(JSON.stringify(next))
     setErrors({})
     clearDirty()
-  }, [provider?.id, clearDirty])
+  }, [provider?.id, clearDirty, live, hoursQuery.data])
 
   const dirty = useMemo(
     () => form && savedSnap != null && JSON.stringify(form) !== savedSnap,
@@ -138,12 +150,12 @@ function ProviderHours() {
     return Object.keys(next).length === 0
   }
 
-  function save() {
+  async function save() {
     if (!validate()) {
       showToast(t('provider.hours.errors.fix'))
       return
     }
-    setProviderHours(provider.id, form)
+    await setProviderHours(provider.id, form)
     setSavedSnap(JSON.stringify(form))
     clearDirty()
     showToast(t('provider.hours.toastSaved'))
@@ -189,8 +201,9 @@ function ProviderHours() {
                     return
                   }
                   const next = !isEmergencyAvailable(provider.id)
-                  setEmergencyAvailable(provider.id, next)
-                  showToast(next ? t('provider.dash.emergencyOn') : t('provider.dash.emergencyOff'))
+                  Promise.resolve(setEmergencyAvailable(provider.id, next)).then(() => {
+                    showToast(next ? t('provider.dash.emergencyOn') : t('provider.dash.emergencyOff'))
+                  })
                 }}
               >
                 <span className="toggle-knob" />

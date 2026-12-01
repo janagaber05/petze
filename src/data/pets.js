@@ -296,6 +296,13 @@ export async function updateMedicalHistory(id, petId, patch) {
   }
 }
 
+export async function requestRecordVerification(recordId, providerId, petId) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.requestRecordVerification(recordId, providerId)
+  if (petId) await invalidatePetId(petId)
+  return row
+}
+
 export { VERIFIED_HISTORY_EDIT_ERROR } from '../services/pets.service.js'
 
 export async function addDocument(petId, input) {

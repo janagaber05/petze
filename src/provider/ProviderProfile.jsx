@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useProviderDirty } from '../context/ProviderDirtyContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { canProviderAct, PROFILE_TAG_OPTS } from '../data/providerTypes.js'
 import {
+  fetchEditableProfile,
   getEditableProfile,
   getProviderPanelRevision,
+  providerProfileQueryKey,
   setEditableProfile,
   subscribeProviderPanel,
 } from '../data/providerPanel.js'
@@ -30,7 +34,13 @@ function ProviderProfilePage() {
   const { t, locale } = useLocale()
   const { showToast } = useToast()
   const { setDirty, clearDirty } = useProviderDirty()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  const profileQuery = useQuery({
+    queryKey: providerProfileQueryKey(provider?.id),
+    queryFn: () => fetchEditableProfile(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})
   const [dragIndex, setDragIndex] = useState(null)
@@ -44,12 +54,14 @@ function ProviderProfilePage() {
       setForm(null)
       return
     }
-    const next = getEditableProfile(provider.id)
+    const next = live
+      ? profileQuery.data || getEditableProfile(provider.id)
+      : getEditableProfile(provider.id)
     setForm(next)
     setSavedSnap(JSON.stringify(next))
     setErrors({})
     clearDirty()
-  }, [provider?.id, clearDirty])
+  }, [provider?.id, clearDirty, live, profileQuery.data])
 
   useEffect(() => {
     if (!form || savedSnap == null) return
@@ -119,13 +131,13 @@ function ProviderProfilePage() {
     return Object.keys(next).length === 0
   }
 
-  function save() {
+  async function save() {
     if (!canProviderAct(verification, 'publish-profile')) {
       showToast(t('provider.verify.actionBlocked'))
       return
     }
     if (!validate()) return
-    setEditableProfile(provider.id, form)
+    await setEditableProfile(provider.id, form)
     setSavedSnap(JSON.stringify(form))
     clearDirty()
     showToast(t('provider.profile.toastSaved'))

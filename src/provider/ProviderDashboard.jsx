@@ -1,12 +1,18 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useSyncExternalStore } from 'react'
 import { ArrowRightIcon, StarIcon } from '../components/Icons.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
+  fetchDashboardKpis,
+  fetchProviderReviews,
   getDashboardKpis,
   getProviderPanelRevision,
   getProviderReviews,
+  providerDashboardQueryKey,
+  providerReviewsQueryKey,
   subscribeProviderPanel,
 } from '../data/providerPanel.js'
 import ProviderBreadcrumbs from './ProviderBreadcrumbs.jsx'
@@ -41,9 +47,21 @@ function Change({ value }) {
 function ProviderDashboard() {
   const { provider, session, providerType } = useOutletContext()
   const { t } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
   const [booting, setBooting] = useState(true)
   const [range, setRange] = useState(7)
+
+  useQuery({
+    queryKey: providerDashboardQueryKey(provider?.id, range),
+    queryFn: () => fetchDashboardKpis(provider.id, range),
+    enabled: live && Boolean(provider?.id),
+  })
+  useQuery({
+    queryKey: providerReviewsQueryKey(provider?.id),
+    queryFn: () => fetchProviderReviews(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
 
   useEffect(() => {
     setBooting(true)
@@ -63,6 +81,8 @@ function ProviderDashboard() {
 
   const kpis = getDashboardKpis(provider.id, range)
   const reviews = getProviderReviews(provider.id).slice(0, 3)
+  const showViews = kpis.viewsTracked !== false && kpis.views != null
+  const showContacts = kpis.contactsTracked !== false && kpis.calls != null
 
   return (
     <div className="pp-page">
@@ -88,26 +108,32 @@ function ProviderDashboard() {
       </header>
 
       <section className="pp-kpis" aria-label={t('provider.dash.kpis')}>
-        <article className="card">
-          <span className="label">{t('provider.dash.views')}</span>
-          <strong>{kpis.views}</strong>
-          <Change value={kpis.changes?.views} />
-        </article>
-        <article className="card">
-          <span className="label">{t('provider.dash.calls')}</span>
-          <strong>{kpis.calls}</strong>
-          <Change value={kpis.changes?.calls} />
-        </article>
-        <article className="card">
-          <span className="label">{t('provider.dash.whatsapp')}</span>
-          <strong>{kpis.whatsapp}</strong>
-          <Change value={kpis.changes?.whatsapp} />
-        </article>
-        <article className="card">
-          <span className="label">{t('provider.dash.directions')}</span>
-          <strong>{kpis.directions}</strong>
-          <Change value={kpis.changes?.directions} />
-        </article>
+        {showViews ? (
+          <article className="card">
+            <span className="label">{t('provider.dash.views')}</span>
+            <strong>{kpis.views}</strong>
+            <Change value={kpis.changes?.views} />
+          </article>
+        ) : null}
+        {showContacts ? (
+          <>
+            <article className="card">
+              <span className="label">{t('provider.dash.calls')}</span>
+              <strong>{kpis.calls}</strong>
+              <Change value={kpis.changes?.calls} />
+            </article>
+            <article className="card">
+              <span className="label">{t('provider.dash.whatsapp')}</span>
+              <strong>{kpis.whatsapp}</strong>
+              <Change value={kpis.changes?.whatsapp} />
+            </article>
+            <article className="card">
+              <span className="label">{t('provider.dash.directions')}</span>
+              <strong>{kpis.directions}</strong>
+              <Change value={kpis.changes?.directions} />
+            </article>
+          </>
+        ) : null}
         <article className="card">
           <span className="label">{t('provider.dash.rating')}</span>
           <strong>
@@ -116,7 +142,7 @@ function ProviderDashboard() {
         </article>
       </section>
 
-      {providerType === 'vet' ? (
+      {providerType === 'vet' && kpis.sosViews != null ? (
         <article className="card pp-stat">
           <span className="label">{t('provider.dash.sosViews')}</span>
           <strong>{kpis.sosViews}</strong>

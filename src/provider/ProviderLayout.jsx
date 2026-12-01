@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import {
   BellIcon,
   CloseIcon,
@@ -34,12 +36,14 @@ import {
   checkEmergencyReminder,
   checkProviderDocExpiryNotifications,
   cycleProviderStatus,
+  fetchProviderBranches,
   getNewAdoptionAppCount,
   getProviderBranches,
   getProviderNotifications,
   getProviderPanelRevision,
   getProviderStatus,
   markProviderNotifRead,
+  providerBranchesQueryKey,
   subscribeProviderPanel,
 } from '../data/providerPanel.js'
 import {
@@ -63,6 +67,11 @@ const NAV_META = {
   services: { to: '/provider/services', icon: DocIcon, labelKey: 'provider.nav.services' },
   team: { to: '/provider/team', icon: StarIcon, labelKey: 'provider.nav.team' },
   hours: { to: '/provider/hours', icon: ClockIcon, labelKey: 'provider.nav.hours' },
+  medicalRequests: {
+    to: '/provider/medical-requests',
+    icon: StethoscopeIcon,
+    labelKey: 'provider.nav.medicalRequests',
+  },
   reviews: { to: '/provider/reviews', icon: StarIcon, labelKey: 'provider.nav.reviews' },
   analytics: { to: '/provider/analytics', icon: DocIcon, labelKey: 'provider.nav.analytics' },
   adoptions: { to: '/provider/adoptions', icon: DogIcon, labelKey: 'provider.nav.adoptions' },
@@ -81,6 +90,7 @@ const titles = {
   '/provider/services': 'provider.nav.services',
   '/provider/team': 'provider.nav.team',
   '/provider/hours': 'provider.nav.hours',
+  '/provider/medical-requests': 'provider.nav.medicalRequests',
   '/provider/reviews': 'provider.nav.reviews',
   '/provider/analytics': 'provider.nav.analytics',
   '/provider/adoptions': 'provider.nav.adoptions',
@@ -101,6 +111,7 @@ function ProviderLayoutInner() {
     getProviderSession,
     getProviderSession,
   )
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
   useSyncExternalStore(subscribeAdminModeration, getAdminModerationRevision, getAdminModerationRevision)
   const verification = getProviderVerificationStatus()
@@ -109,9 +120,15 @@ function ProviderLayoutInner() {
   const [navOpen, setNavOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
 
+  useQuery({
+    queryKey: providerBranchesQueryKey(session.providerIds || []),
+    queryFn: () => fetchProviderBranches(session.providerIds || []),
+    enabled: live && Boolean(session.loggedIn),
+  })
+
   const branches = useMemo(
     () => getProviderBranches(session.providerIds),
-    [session.providerIds],
+    [session.providerIds, live],
   )
   const active = branches.find((b) => b.id === session.activeProviderId) || branches[0]
   const suspended = active ? isProviderSuspended(active.id) : false

@@ -33,7 +33,9 @@ import {
   petQueryKey,
   petRouteId,
   petsQueryKey,
+  requestRecordVerification,
 } from '../data/pets.js'
+import { fetchProviders, providersQueryKey } from '../data/services.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
@@ -192,8 +194,17 @@ function PetProfile() {
     notes: '',
   })
   const [recordError, setRecordError] = useState('')
+  const [verifySheetRecord, setVerifySheetRecord] = useState(null)
+  const [verifyProviderId, setVerifyProviderId] = useState('')
+  const [verifyError, setVerifyError] = useState('')
   const tabsSentinel = useRef(null)
   const fileInputRef = useRef(null)
+
+  const vetsQuery = useQuery({
+    queryKey: providersQueryKey({ category: 'vets', locale }),
+    queryFn: () => fetchProviders({ category: 'vets', locale }),
+    enabled: live && Boolean(verifySheetRecord),
+  })
 
   const saveRecordMutation = useMutation({
     mutationFn: async () => {
@@ -239,6 +250,28 @@ function PetProfile() {
     },
   })
 
+  const verifyMutation = useMutation({
+    mutationFn: async () => {
+      if (!pet || !verifySheetRecord || !verifyProviderId) {
+        throw new Error('Pick a clinic')
+      }
+      const provider = (vetsQuery.data || []).find(
+        (p) => p.uuid === verifyProviderId || p.id === verifyProviderId,
+      )
+      const providerUuid = provider?.uuid || verifyProviderId
+      return requestRecordVerification(verifySheetRecord.id, providerUuid, pet.id)
+    },
+    onSuccess: () => {
+      setVerifySheetRecord(null)
+      setVerifyProviderId('')
+      setVerifyError('')
+      showToast('Verification requested')
+    },
+    onError: (err) => {
+      setVerifyError(err?.message || 'Could not request verification')
+    },
+  })
+
   const stateTab = location.state?.tab
   const stateFrom = location.state?.from
 
@@ -247,6 +280,7 @@ function PetProfile() {
     setTab(nextTab)
     setPreviewDoc(null)
     setRecordSheet(false)
+    setVerifySheetRecord(null)
     setUploadSheet(false)
     setPendingFile((prev) => {
       if (prev?.url) URL.revokeObjectURL(prev.url)
@@ -338,6 +372,11 @@ function PetProfile() {
     }
     if (recordSheet) {
       setRecordSheet(false)
+      return
+    }
+    if (verifySheetRecord) {
+      setVerifySheetRecord(null)
+      setVerifyError('')
       return
     }
     const from = location.state?.from
@@ -693,7 +732,34 @@ function PetProfile() {
                           <p className="caption">{visit.note}</p>
                           {visit.verified ? (
                             <p className="caption muted">Verified by vet — can&apos;t be edited</p>
-                          ) : null}
+                          ) : (
+                            <div className="timeline-verify">
+                              {visit.requestedProviderId ? (
+                                <p className="caption muted">Verification requested — waiting on clinic</p>
+                              ) : (
+                                <>
+                                  {visit.rejectReason ? (
+                                    <p className="caption muted">
+                                      Clinic declined{visit.rejectReason ? `: ${visit.rejectReason}` : ''}
+                                    </p>
+                                  ) : null}
+                                  {live ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => {
+                                        setVerifySheetRecord(visit)
+                                        setVerifyProviderId('')
+                                        setVerifyError('')
+                                      }}
+                                    >
+                                      Ask your vet to verify
+                                    </button>
+                                  ) : null}
+                                </>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -769,6 +835,43 @@ function PetProfile() {
           Add record
         </button>
       ) : null}
+
+      <BottomSheet
+        open={Boolean(verifySheetRecord)}
+        title="Ask your vet to verify"
+        onClose={() => {
+          setVerifySheetRecord(null)
+          setVerifyError('')
+        }}
+      >
+        <p className="caption muted">
+          Choose a verified clinic to review{' '}
+          {verifySheetRecord ? `${verifySheetRecord.type} · ${verifySheetRecord.date}` : 'this record'}.
+        </p>
+        <label className="sheet-field">
+          <span className="caption">Clinic</span>
+          <select
+            value={verifyProviderId}
+            onChange={(e) => setVerifyProviderId(e.target.value)}
+          >
+            <option value="">Select clinic…</option>
+            {(vetsQuery.data || []).map((clinic) => (
+              <option key={clinic.uuid || clinic.id} value={clinic.uuid || clinic.id}>
+                {clinic.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {verifyError ? <p className="form-error">{verifyError}</p> : null}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!verifyProviderId || verifyMutation.isPending}
+          onClick={() => verifyMutation.mutate()}
+        >
+          {verifyMutation.isPending ? 'Sending…' : 'Send request'}
+        </button>
+      </BottomSheet>
 
       <BottomSheet
         open={recordSheet}

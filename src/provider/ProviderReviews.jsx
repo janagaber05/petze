@@ -1,13 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { StarIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { canProviderAct } from '../data/providerTypes.js'
 import {
   deleteProviderReviewReply,
+  fetchProviderReviews,
   getProviderPanelRevision,
   getProviderReviews,
+  providerReviewsQueryKey,
   replyProviderReview,
   reportProviderReview,
   subscribeProviderPanel,
@@ -19,7 +23,13 @@ function ProviderReviews() {
   const { provider, verification } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  useQuery({
+    queryKey: providerReviewsQueryKey(provider?.id),
+    queryFn: () => fetchProviderReviews(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [replyFor, setReplyFor] = useState(null)
   const [replyText, setReplyText] = useState('')
   const [filter, setFilter] = useState('all')
@@ -49,13 +59,13 @@ function ProviderReviews() {
 
   if (!provider) return null
 
-  function sendReply(id) {
+  async function sendReply(id) {
     if (!canProviderAct(verification, 'reply-review')) {
       showToast(t('provider.verify.actionBlocked'))
       return
     }
     if (!replyText.trim()) return
-    replyProviderReview(provider.id, id, replyText.trim())
+    await replyProviderReview(provider.id, id, replyText.trim())
     setReplyFor(null)
     setReplyText('')
     showToast(t('provider.reviews.toastReply'))

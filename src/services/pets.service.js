@@ -134,6 +134,8 @@ function mapHistory(row, locale = 'en') {
     type: HISTORY_TYPE_LABEL[row.record_type] || 'Other',
     vet: row.vet_name || '',
     verified: Boolean(row.is_verified),
+    requestedProviderId: row.requested_provider_id || null,
+    rejectReason: row.verification_reject_reason || null,
     note: locale === 'ar' && row.note_ar ? row.note_ar : row.note_en || '',
   }
 }
@@ -353,7 +355,7 @@ export async function getPet(idOrSlug, { locale = 'en' } = {}) {
     supabase
       .from('pet_medical_history')
       .select(
-        'id, pet_id, record_type, occurred_on, vet_name, note_en, note_ar, is_verified',
+        'id, pet_id, record_type, occurred_on, vet_name, note_en, note_ar, is_verified, requested_provider_id, verification_reject_reason',
       )
       .eq('pet_id', petId)
       .is('deleted_at', null)
@@ -716,6 +718,16 @@ export async function deleteMedicalHistory(id) {
     .eq('id', id)
   if (error) throw new Error(error.message)
   return { ok: true }
+}
+
+export async function requestRecordVerification(recordId, providerId) {
+  const supabase = getSupabase()
+  const { data, error } = await supabase.rpc('request_record_verification', {
+    p_record_id: recordId,
+    p_provider_id: providerId,
+  })
+  if (error) throw new Error(error.message)
+  return data
 }
 
 export async function addDocument(petIdOrSlug, input) {

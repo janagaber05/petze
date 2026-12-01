@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import PetzeLogo from '../components/PetzeLogo.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   getProviderSession,
   getProviderVerificationStatus,
@@ -11,11 +13,16 @@ import {
   setProviderVerificationStatus,
   subscribeProviderAuth,
 } from '../data/providerAuth.js'
+import {
+  fetchProviderVerification,
+  providerVerificationQueryKey,
+} from '../data/providerPanel.js'
 import '../vendor/VendorLogin.css'
 import '../vendor/VendorVerification.css'
 
 function ProviderVerification() {
   const { t, locale, setLocale } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderAuth, getProviderSession, getProviderSession)
   const loggedIn = isProviderLoggedIn()
   const status = getProviderVerificationStatus()
@@ -24,6 +31,11 @@ function ProviderVerification() {
   const demoAllowed =
     import.meta.env.DEV || params.get('demo') === '1' || params.get('demo') === 'true'
   const [demoOpen, setDemoOpen] = useState(false)
+  useQuery({
+    queryKey: providerVerificationQueryKey(),
+    queryFn: () => fetchProviderVerification(),
+    enabled: live && loggedIn,
+  })
 
   if (!loggedIn) return <Navigate to="/provider/login" replace />
 

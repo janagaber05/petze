@@ -1,13 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { PencilIcon, TrashIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getProviderProfile } from '../data/providerProfiles.js'
 import {
   deleteProviderService,
+  fetchProviderServices,
   getProviderPanelRevision,
   getProviderServicesGuide,
+  providerServicesQueryKey,
   subscribeProviderPanel,
   upsertProviderService,
 } from '../data/providerPanel.js'
@@ -47,7 +51,13 @@ function ProviderServices() {
   const { provider, providerType } = useOutletContext()
   const { t, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  useQuery({
+    queryKey: providerServicesQueryKey(provider?.id),
+    queryFn: () => fetchProviderServices(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [formOpen, setFormOpen] = useState(false)
   const [groupId, setGroupId] = useState(defaultGroupId(providerType))
   const [groupTitle, setGroupTitle] = useState('')
@@ -83,7 +93,7 @@ function ProviderServices() {
     setFormOpen(true)
   }
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault()
     const name =
       providerType === 'shelter' && form.nameKey
@@ -104,7 +114,7 @@ function ProviderServices() {
             .filter(Boolean)
         : undefined,
     }
-    upsertProviderService(
+    await upsertProviderService(
       provider.id,
       groupId || defaultGroupId(providerType),
       payload,

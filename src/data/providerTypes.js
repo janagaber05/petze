@@ -29,7 +29,15 @@ export function resolveProviderType(provider) {
   return CATEGORY_TO_TYPE[provider.category] || 'vet'
 }
 
-export const PROVIDER_ROLES = ['Owner', 'Manager', 'Staff']
+export const PROVIDER_ROLES = ['Owner', 'Manager', 'Staff', 'Vet']
+
+/** Roles a panel actor may assign. Managers: staff only. Owner: all. */
+export function providerRolesForActor(actorRole) {
+  const r = actorRole || 'Owner'
+  if (r === 'Owner') return PROVIDER_ROLES
+  if (r === 'Manager') return ['Staff']
+  return []
+}
 
 export function navIdsForProviderType(providerType) {
   const nav = [...BASE_NAV]
@@ -39,17 +47,27 @@ export function navIdsForProviderType(providerType) {
   if (providerType === 'shelter') {
     nav.splice(4, 0, 'adoptions')
   }
+  if (providerType === 'vet') {
+    const hoursIdx = nav.indexOf('hours')
+    nav.splice(hoursIdx >= 0 ? hoursIdx + 1 : nav.length, 0, 'medicalRequests')
+  }
   return nav
 }
 
 /**
  * Owner / Manager: full type nav
+ * Vet: Dashboard, Reviews, Hours, Verification requests
  * Staff: Dashboard, Reviews, Hours, Help (+ notifications for alerts)
  */
 export function navIdsForProviderRole(providerType, role) {
   const base = navIdsForProviderType(providerType)
   const r = role || 'Owner'
   if (r === 'Owner' || r === 'Manager') return base
+  if (r === 'Vet') {
+    return base.filter((id) =>
+      ['dashboard', 'reviews', 'hours', 'medicalRequests'].includes(id),
+    )
+  }
   // Staff: Dashboard, Reviews, Hours, Help (+ notifications via bell)
   return base.filter((id) => ['dashboard', 'reviews', 'hours'].includes(id))
 }
@@ -70,6 +88,7 @@ export function pathToProviderNavId(pathname) {
   if (path === '/provider' || path === '/provider/') return 'dashboard'
   if (path.startsWith('/provider/help')) return 'help'
   if (path.startsWith('/provider/verification')) return 'verification'
+  if (path.startsWith('/provider/medical-requests')) return 'medicalRequests'
   const ids = [
     'profile',
     'services',

@@ -587,6 +587,31 @@
   color: var(--text-muted);
 }
 
+.pp-medical-requests {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pp-medical-request-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pp-medical-reject {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.pp-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
 .pp-team {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -358,16 +358,16 @@ export async function listStoreMemberships(userId) {
   return (data || []).map((r) => r.stores?.slug || r.store_id)
 }
 
-/** @returns {Promise<string[]>} provider ids */
+/** @returns {Promise<string[]>} provider slugs (or uuids) */
 export async function listProviderMemberships(userId) {
   const supabase = getSupabase()
   const { data, error } = await supabase
     .from('provider_members')
-    .select('provider_id')
+    .select('provider_id, service_providers:provider_id ( id, slug )')
     .eq('profile_id', userId)
     .is('deleted_at', null)
   if (error) throw new Error(error.message)
-  return (data || []).map((r) => r.provider_id)
+  return (data || []).map((r) => r.service_providers?.slug || r.provider_id)
 }
 
 /**

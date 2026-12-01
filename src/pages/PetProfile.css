@@ -533,6 +533,12 @@
   min-width: 0;
 }
 
+.timeline-verify {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
 .timeline-vet {
   gap: 6px;
   font-size: 13px;

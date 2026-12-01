@@ -1,6 +1,7 @@
 import { useLiveBackend } from '../lib/env.js'
 import { queryClient } from '../lib/queryClient.js'
 import * as SosService from '../services/sos.service.js'
+import * as ProviderPanelService from '../services/providerPanel.service.js'
 import { submitReport } from './adminReports.js'
 import { isProviderSuspended, isVetSosExcluded } from './adminModeration.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, saveDemo } from './demoPersist.js'
@@ -8,6 +9,119 @@ import { marketplaceListings, upsertMarketplaceListing } from './marketplace.js'
 import { syncVendorReviewReply } from './reviews.js'
 import { serviceProviders } from './services.js'
 import { resolveProviderType } from './providerTypes.js'
+
+export const providerBranchesQueryKey = (ids = []) => ['provider-branches', ...(ids || [])]
+export const providerHoursQueryKey = (id) => ['provider-hours', id]
+export const providerServicesQueryKey = (id) => ['provider-services', id]
+export const providerReviewsQueryKey = (id) => ['provider-reviews', id]
+export const providerTeamQueryKey = (id) => ['provider-team', id]
+export const providerProfileQueryKey = (id) => ['provider-profile', id]
+export const providerDashboardQueryKey = (id, range) => ['provider-dashboard', id, range]
+export const providerAdoptionsQueryKey = (id) => ['provider-adoptions', id]
+export const providerMedicalRequestsQueryKey = (id) => ['provider-medical-requests', id]
+export const providerVerificationQueryKey = () => ['provider-verification']
+
+export async function fetchProviderBranches(providerIds = []) {
+  if (!useLiveBackend()) return getProviderBranches(providerIds)
+  const list = await ProviderPanelService.listMyProviders()
+  const filtered = providerIds?.length
+    ? list.filter((p) => providerIds.includes(p.id) || providerIds.includes(p.uuid))
+    : list
+  queryClient.setQueryData(providerBranchesQueryKey(providerIds), filtered)
+  for (const p of filtered) {
+    queryClient.setQueryData(['provider-branch', p.id], p)
+  }
+  return filtered
+}
+
+export async function fetchProviderHours(providerId) {
+  if (!useLiveBackend()) return getProviderHours(providerId)
+  const hours = await ProviderPanelService.getHours(providerId)
+  queryClient.setQueryData(providerHoursQueryKey(providerId), hours)
+  return hours
+}
+
+export async function fetchProviderServices(providerId) {
+  if (!useLiveBackend()) return getProviderServicesGuide(providerId)
+  const groups = await ProviderPanelService.listServicesGuide(providerId)
+  queryClient.setQueryData(providerServicesQueryKey(providerId), groups)
+  return groups
+}
+
+export async function fetchProviderReviews(providerId) {
+  if (!useLiveBackend()) return getProviderReviews(providerId)
+  const list = await ProviderPanelService.listProviderReviews(providerId)
+  queryClient.setQueryData(providerReviewsQueryKey(providerId), list)
+  return list
+}
+
+export async function fetchProviderTeam(providerId) {
+  if (!useLiveBackend()) return getProviderTeam(providerId)
+  const list = await ProviderPanelService.listTeam(providerId)
+  queryClient.setQueryData(providerTeamQueryKey(providerId), list)
+  return list
+}
+
+export async function fetchEditableProfile(providerId) {
+  if (!useLiveBackend()) return getEditableProfile(providerId)
+  const profile = await ProviderPanelService.getEditableProfile(providerId)
+  queryClient.setQueryData(providerProfileQueryKey(providerId), profile)
+  return profile
+}
+
+export async function fetchDashboardKpis(providerId, rangeDays = 7) {
+  if (!useLiveBackend()) return getDashboardKpis(providerId, rangeDays)
+  const kpis = await ProviderPanelService.getDashboardKpis(providerId)
+  queryClient.setQueryData(providerDashboardQueryKey(providerId, rangeDays), kpis)
+  return kpis
+}
+
+export async function fetchAdoptionBundle(providerId) {
+  if (!useLiveBackend()) {
+    return {
+      pets: getAdoptionPets(providerId),
+      apps: getAdoptionApplications(providerId),
+    }
+  }
+  const [pets, apps] = await Promise.all([
+    ProviderPanelService.listAdoptionPets(providerId),
+    ProviderPanelService.listAdoptionApplications(providerId),
+  ])
+  queryClient.setQueryData(providerAdoptionsQueryKey(providerId), { pets, apps })
+  return { pets, apps }
+}
+
+export async function fetchProviderVerification() {
+  if (!useLiveBackend()) return null
+  const app = await ProviderPanelService.getVerificationApplication()
+  queryClient.setQueryData(providerVerificationQueryKey(), app)
+  return app
+}
+
+export async function fetchMedicalVerificationRequests(providerId) {
+  if (!useLiveBackend()) return []
+  const list = await ProviderPanelService.listVerificationRequests(providerId)
+  queryClient.setQueryData(providerMedicalRequestsQueryKey(providerId), list)
+  return list
+}
+
+export async function verifyMedicalRequest(recordId, providerId) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await ProviderPanelService.verifyMedicalRecord(recordId)
+  if (providerId) {
+    await queryClient.invalidateQueries({ queryKey: providerMedicalRequestsQueryKey(providerId) })
+  }
+  return row
+}
+
+export async function rejectMedicalRequest(recordId, reason, providerId) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await ProviderPanelService.rejectMedicalRecord(recordId, reason)
+  if (providerId) {
+    await queryClient.invalidateQueries({ queryKey: providerMedicalRequestsQueryKey(providerId) })
+  }
+  return row
+}
 
 const listeners = new Set()
 let revision = 0
@@ -435,6 +549,18 @@ export function getProfileCompleteness(providerId) {
 
 
 export function getProviderBranches(providerIds = []) {
+  if (useLiveBackend()) {
+    const cached = queryClient.getQueryData(providerBranchesQueryKey(providerIds))
+    if (cached) return cached
+    const all = queryClient.getQueriesData({ queryKey: ['provider-branch'] })
+    const list = []
+    for (const [, row] of all) {
+      if (row && (!providerIds?.length || providerIds.includes(row.id) || providerIds.includes(row.uuid))) {
+        list.push(row)
+      }
+    }
+    return list
+  }
   return providerIds
     .map((id) => serviceProviders.find((p) => p.id === id))
     .filter(Boolean)
@@ -442,6 +568,13 @@ export function getProviderBranches(providerIds = []) {
 }
 
 export function getProviderBranch(providerId) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(['provider-branch', providerId]) ||
+      getProviderBranches([providerId])[0] ||
+      null
+    )
+  }
   const found = serviceProviders.find((p) => p.id === providerId)
   return found ? applyLiveBranch(found) : null
 }
@@ -490,6 +623,12 @@ function syncBranchRow(providerId) {
 }
 
 export function getProviderStatus(providerId) {
+  if (useLiveBackend()) {
+    const branch = getProviderBranch(providerId)
+    if (!branch) return 'closed'
+    if (branch.openStatus === 'emergency' || branch.emergencyAvailable) return 'emergency'
+    return branch.openStatus === 'closed' || branch.status === 'closed' ? 'closed' : 'open'
+  }
   return statusById[providerId] || 'closed'
 }
 
@@ -500,6 +639,13 @@ export function cycleProviderStatus(providerId) {
   if (cur === 'open') next = type === 'vet' ? 'emergency' : 'closed'
   else if (cur === 'emergency') next = 'closed'
   else next = 'open'
+  if (useLiveBackend()) {
+    return ProviderPanelService.setOpenStatus(providerId, next).then(async () => {
+      await fetchProviderBranches()
+      notify()
+      return next
+    })
+  }
   statusById[providerId] = next
   if (next === 'emergency') emergencyById[providerId] = true
   syncBranchRow(providerId)
@@ -508,16 +654,32 @@ export function cycleProviderStatus(providerId) {
 }
 
 export function setProviderStatus(providerId, status) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.setOpenStatus(providerId, status).then(async () => {
+      await fetchProviderBranches()
+      notify()
+    })
+  }
   statusById[providerId] = status
   syncBranchRow(providerId)
   notify()
 }
 
 export function isEmergencyAvailable(providerId) {
+  if (useLiveBackend()) {
+    return Boolean(getProviderBranch(providerId)?.emergencyAvailable)
+  }
   return Boolean(emergencyById[providerId])
 }
 
 export function setEmergencyAvailable(providerId, on) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.setEmergencyAvailable(providerId, on).then(async (enabled) => {
+      await fetchProviderBranches()
+      notify()
+      return enabled
+    })
+  }
   emergencyById[providerId] = Boolean(on)
   if (on) statusById[providerId] = 'emergency'
   emergencyToggledAt[providerId] = { on: Boolean(on), at: Date.now() }
@@ -542,11 +704,25 @@ function defaultHours(providerId) {
 }
 
 export function getProviderHours(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerHoursQueryKey(providerId)) || defaultHours(providerId)
+  }
   if (!hoursById[providerId]) hoursById[providerId] = defaultHours(providerId)
   return hoursById[providerId]
 }
 
 export function setProviderHours(providerId, patch) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.setHours(providerId, {
+      ...getProviderHours(providerId),
+      ...patch,
+    }).then(async (hours) => {
+      queryClient.setQueryData(providerHoursQueryKey(providerId), hours)
+      await fetchProviderBranches()
+      notify()
+      return hours
+    })
+  }
   hoursById[providerId] = { ...getProviderHours(providerId), ...patch }
   syncBranchRow(providerId)
   notify()
@@ -599,10 +775,28 @@ function seedEditable(providerId) {
 }
 
 export function getEditableProfile(providerId) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(providerProfileQueryKey(providerId)) || {
+        ...seedEditable(providerId),
+      }
+    )
+  }
   return { ...seedEditable(providerId), ...(profileEdits[providerId] || {}) }
 }
 
 export function setEditableProfile(providerId, patch) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.updateProfile(providerId, {
+      ...getEditableProfile(providerId),
+      ...patch,
+    }).then(async (profile) => {
+      queryClient.setQueryData(providerProfileQueryKey(providerId), profile)
+      await fetchProviderBranches()
+      notify()
+      return profile
+    })
+  }
   profileEdits[providerId] = { ...getEditableProfile(providerId), ...patch }
   syncBranchRow(providerId)
   notify()
@@ -682,16 +876,37 @@ function seedTeam(providerId) {
 }
 
 export function getProviderTeam(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerTeamQueryKey(providerId)) || []
+  }
   if (!teamById[providerId]) teamById[providerId] = seedTeam(providerId)
   return teamById[providerId]
 }
 
 export function setProviderTeam(providerId, team) {
+  if (useLiveBackend()) {
+    queryClient.setQueryData(providerTeamQueryKey(providerId), team)
+    notify()
+    return
+  }
   teamById[providerId] = team
   notify()
 }
 
 export function upsertProviderTeamMember(providerId, member) {
+  if (useLiveBackend()) {
+    if (!member.profileId) return Promise.reject(new Error('profileId required'))
+    return ProviderPanelService.addTeamMember(
+      providerId,
+      member.profileId,
+      member.panelRole || member.role || 'staff',
+      member,
+    ).then(async () => {
+      await fetchProviderTeam(providerId)
+      notify()
+      return member
+    })
+  }
   const list = [...getProviderTeam(providerId)]
   const id = member.id || `tm-${Date.now()}`
   const next = {
@@ -711,6 +926,12 @@ export function upsertProviderTeamMember(providerId, member) {
 }
 
 export function deleteProviderTeamMember(providerId, memberId) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.removeTeamMember(providerId, memberId).then(async () => {
+      await fetchProviderTeam(providerId)
+      notify()
+    })
+  }
   teamById[providerId] = getProviderTeam(providerId).filter((m) => m.id !== memberId)
   notify()
 }
@@ -848,17 +1069,34 @@ function seedServiceGroups(providerId) {
 }
 
 export function getProviderServicesGuide(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerServicesQueryKey(providerId)) || []
+  }
   if (!servicesById[providerId]) servicesById[providerId] = seedServiceGroups(providerId)
   return servicesById[providerId]
 }
 
 export function setProviderServicesGuide(providerId, groups) {
+  if (useLiveBackend()) {
+    queryClient.setQueryData(providerServicesQueryKey(providerId), groups)
+    notify()
+    return groups
+  }
   servicesById[providerId] = groups
   notify()
   return groups
 }
 
 export function upsertProviderService(providerId, groupId, item, groupTitle) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.upsertService(providerId, groupId, item, groupTitle).then(
+      async (row) => {
+        await fetchProviderServices(providerId)
+        notify()
+        return row
+      },
+    )
+  }
   const groups = cloneDemo(getProviderServicesGuide(providerId))
   let group = groups.find((g) => g.id === groupId)
   if (!group) {
@@ -878,6 +1116,12 @@ export function upsertProviderService(providerId, groupId, item, groupTitle) {
 }
 
 export function deleteProviderService(providerId, groupId, itemId) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.deleteService(providerId, groupId, itemId).then(async () => {
+      await fetchProviderServices(providerId)
+      notify()
+    })
+  }
   const groups = cloneDemo(getProviderServicesGuide(providerId))
   const group = groups.find((g) => g.id === groupId)
   if (!group) return
@@ -887,6 +1131,28 @@ export function deleteProviderService(providerId, groupId, itemId) {
 }
 
 export function getDashboardKpis(providerId, rangeDays = 7) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(providerDashboardQueryKey(providerId, rangeDays)) || {
+        views: null,
+        calls: null,
+        whatsapp: null,
+        directions: null,
+        viewsTracked: false,
+        contactsTracked: false,
+        rating: getProviderBranch(providerId)?.rating || 0,
+        reviewsCount: getProviderBranch(providerId)?.reviews || 0,
+        range: `${rangeDays}d`,
+        rangeDays,
+        contactSeries: [],
+        completeness: 0,
+        tips: [],
+        sosViews: null,
+        changes: {},
+        live: true,
+      }
+    )
+  }
   const days = Number(rangeDays) || 7
   const branch = getProviderBranch(providerId)
   const type = resolveProviderType(branch)
@@ -899,6 +1165,8 @@ export function getDashboardKpis(providerId, rangeDays = 7) {
     calls: curr.totals.call,
     whatsapp: curr.totals.whatsapp,
     directions: curr.totals.directions,
+    viewsTracked: true,
+    contactsTracked: true,
     rating: branch?.rating || 4.8,
     range: `${days}d`,
     rangeDays: days,
@@ -962,11 +1230,21 @@ function seedReviews(providerId) {
 }
 
 export function getProviderReviews(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerReviewsQueryKey(providerId)) || []
+  }
   if (!reviewsState[providerId]) reviewsState[providerId] = seedReviews(providerId)
   return reviewsState[providerId]
 }
 
 export function replyProviderReview(providerId, reviewId, reply) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.replyProviderReview(reviewId, reply).then(async () => {
+      await fetchProviderReviews(providerId)
+      notify()
+      return getProviderReviews(providerId).find((r) => r.id === reviewId) || null
+    })
+  }
   const list = getProviderReviews(providerId).map((r) =>
     r.id === reviewId ? { ...r, reply } : r,
   )
@@ -1245,11 +1523,17 @@ function ensureShelterPetsSynced(providerId) {
 }
 
 export function getAdoptionPets(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerAdoptionsQueryKey(providerId))?.pets || []
+  }
   if (!adoptionPets[providerId]) adoptionPets[providerId] = []
   return adoptionPets[providerId]
 }
 
 export function getAdoptionApplications(providerId) {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(providerAdoptionsQueryKey(providerId))?.apps || []
+  }
   if (!adoptionApps[providerId]) adoptionApps[providerId] = []
   return adoptionApps[providerId]
 }
@@ -1259,6 +1543,13 @@ export function getNewAdoptionAppCount(providerId) {
 }
 
 export function upsertAdoptionPet(providerId, pet) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.upsertAdoptionPet(providerId, pet).then(async (row) => {
+      await fetchAdoptionBundle(providerId)
+      notify()
+      return row
+    })
+  }
   const list = [...getAdoptionPets(providerId)]
   const id = pet.id || `ap-${Date.now()}`
   const photos =
@@ -1293,6 +1584,12 @@ export function upsertAdoptionPet(providerId, pet) {
 }
 
 export function setAdoptionAppStatus(providerId, appId, status) {
+  if (useLiveBackend()) {
+    return ProviderPanelService.decideAdoptionApplication(appId, status).then(async () => {
+      await fetchAdoptionBundle(providerId)
+      notify()
+    })
+  }
   const list = getAdoptionApplications(providerId).map((a) =>
     a.id === appId ? { ...a, status } : a,
   )

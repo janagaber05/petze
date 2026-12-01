@@ -1,15 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   deleteProviderTeamMember,
+  fetchProviderTeam,
   getProviderPanelRevision,
   getProviderTeam,
+  providerTeamQueryKey,
   subscribeProviderPanel,
   upsertProviderTeamMember,
 } from '../data/providerPanel.js'
-import { canManageProviderTeam, PROVIDER_ROLES } from '../data/providerTypes.js'
+import { canManageProviderTeam, providerRolesForActor } from '../data/providerTypes.js'
 import ProviderBreadcrumbs from './ProviderBreadcrumbs.jsx'
 import './ProviderPanel.css'
 
@@ -27,10 +31,18 @@ function ProviderTeam() {
   const { provider, session } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  useQuery({
+    queryKey: providerTeamQueryKey(provider?.id),
+    queryFn: () => fetchProviderTeam(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
-  const canManage = canManageProviderTeam(session?.role || 'Owner')
+  const actorRole = session?.role || 'Owner'
+  const canManage = canManageProviderTeam(actorRole)
+  const roleOptions = providerRolesForActor(actorRole)
 
   if (!provider) return null
   const team = getProviderTeam(provider.id)
@@ -45,15 +57,19 @@ function ProviderTeam() {
     setFormOpen(true)
   }
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault()
     if (!form.name.trim() || !form.role.trim()) {
       showToast(t('provider.team.errors.required'))
       return
     }
-    upsertProviderTeamMember(provider.id, form)
-    setFormOpen(false)
-    showToast(t('provider.team.toastSaved'))
+    try {
+      await upsertProviderTeamMember(provider.id, form)
+      setFormOpen(false)
+      showToast(t('provider.team.toastSaved'))
+    } catch (err) {
+      showToast(String(err?.message || err))
+    }
   }
 
   return (
@@ -93,7 +109,7 @@ function ProviderTeam() {
                 value={form.panelRole || 'Staff'}
                 onChange={(e) => setForm((f) => ({ ...f, panelRole: e.target.value }))}
               >
-                {PROVIDER_ROLES.map((r) => (
+                {roleOptions.map((r) => (
                   <option key={r} value={r}>
                     {t(`provider.role.${r}`)}
                   </option>

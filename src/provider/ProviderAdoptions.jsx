@@ -1,13 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { canProviderAct } from '../data/providerTypes.js'
 import {
+  fetchAdoptionBundle,
   getAdoptionApplications,
   getAdoptionPets,
   getProviderPanelRevision,
   markPetAdopted,
+  providerAdoptionsQueryKey,
   setAdoptionAppStatus,
   subscribeProviderPanel,
   upsertAdoptionPet,
@@ -34,7 +38,13 @@ function ProviderAdoptions() {
   const { provider, verification } = useOutletContext()
   const { t } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
+  useQuery({
+    queryKey: providerAdoptionsQueryKey(provider?.id),
+    queryFn: () => fetchAdoptionBundle(provider.id),
+    enabled: live && Boolean(provider?.id),
+  })
   const [tab, setTab] = useState('pets')
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState(EMPTY_PET)
@@ -61,7 +71,7 @@ function ProviderAdoptions() {
     setFormOpen(true)
   }
 
-  function savePet(e) {
+  async function savePet(e) {
     e.preventDefault()
     if (!canProviderAct(verification, 'publish-adoption')) {
       showToast(t('provider.verify.actionBlocked'))
@@ -71,7 +81,7 @@ function ProviderAdoptions() {
       showToast(t('provider.adoptions.errors.name'))
       return
     }
-    upsertAdoptionPet(provider.id, {
+    await upsertAdoptionPet(provider.id, {
       ...form,
       photos: String(form.photos || '')
         .split('\n')
@@ -308,8 +318,9 @@ function ProviderAdoptions() {
                       <select
                         value={a.status}
                         onChange={(e) => {
-                          setAdoptionAppStatus(provider.id, a.id, e.target.value)
-                          showToast(t('provider.adoptions.toastStatus'))
+                          Promise.resolve(
+                            setAdoptionAppStatus(provider.id, a.id, e.target.value),
+                          ).then(() => showToast(t('provider.adoptions.toastStatus')))
                         }}
                       >
                         {APP_STATUSES.map((s) => (

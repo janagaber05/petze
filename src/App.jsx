@@ -37,6 +37,7 @@ import ProviderDashboard from './provider/ProviderDashboard.jsx'
 import ProviderHelp from './provider/ProviderHelp.jsx'
 import ProviderHours from './provider/ProviderHours.jsx'
 import ProviderLayout from './provider/ProviderLayout.jsx'
+import ProviderMedicalRequests from './provider/ProviderMedicalRequests.jsx'
 import ProviderLogin from './provider/ProviderLogin.jsx'
 import ProviderNotifications from './provider/ProviderNotifications.jsx'
 import ProviderProfilePage from './provider/ProviderProfile.jsx'
@@ -859,6 +860,7 @@ function App() {
           <Route path="services" element={<ProviderServices />} />
           <Route path="team" element={<ProviderTeam />} />
           <Route path="hours" element={<ProviderHours />} />
+          <Route path="medical-requests" element={<ProviderMedicalRequests />} />
           <Route path="reviews" element={<ProviderReviews />} />
           <Route path="analytics" element={<ProviderAnalytics />} />
           <Route path="adoptions" element={<ProviderAdoptions />} />

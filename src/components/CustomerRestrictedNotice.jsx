@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { useLocale } from '../context/LocaleContext.jsx'
 import {
-  getAdminUsersRevision,
   getCurrentCustomerModeration,
-  subscribeAdminUsers,
+  getCustomerModerationRevision,
+  subscribeCustomerModeration,
 } from '../data/adminUsers.js'
 import './CustomerRestrictedNotice.css'
 
@@ -19,7 +19,7 @@ function formatEnd(ms, locale) {
 /** Shown instead of create/post/checkout forms when the customer is suspended or banned. */
 function CustomerRestrictedNotice({ actionKey = 'admin.restrict.defaultAction' }) {
   const { t, tOr, locale } = useLocale()
-  useSyncExternalStore(subscribeAdminUsers, getAdminUsersRevision, getAdminUsersRevision)
+  useSyncExternalStore(subscribeCustomerModeration, getCustomerModerationRevision, getCustomerModerationRevision)
   const mod = getCurrentCustomerModeration()
 
   if (!mod || (mod.status !== 'suspended' && mod.status !== 'banned')) return null

@@ -10,6 +10,8 @@ import { fullName, getProfile } from './profile.js'
 import { getProvider } from './providerProfiles.js'
 import { getReview } from './reviews.js'
 import { getStore } from './stores.js'
+import { hydrateOnce, isUuid, liveResult, toMs, useLiveBackend } from './adminLive.js'
+import * as AdminService from '../services/admin.service.js'
 
 const listeners = new Set()
 let revision = 0
@@ -521,9 +523,11 @@ function resolveReporter(reporter, reporterPhone) {
   }
 }
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminReports, null)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminReports, null)
 let reports = Array.isArray(stored?.reports) ? stored.reports : []
-if (!reports.length) {
+if (useLiveBackend()) {
+  reports = []
+} else if (!reports.length) {
   reports = cloneDemo(seedReports)
 } else {
   const have = new Set(reports.map((r) => r.id))
@@ -549,6 +553,7 @@ reports = reports.map((r) => {
 })
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminReports, { reports })
 }
 
@@ -558,8 +563,62 @@ function notify() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+const UI_TARGET = { lost_found: 'lostFound' }
+const DB_TARGET = { lostFound: 'lost_found' }
+const UI_STATUS = { resolved: 'actioned' }
+const DB_STATUS = { actioned: 'resolved' }
+
+function mapLiveReport(row) {
+  const targetType = UI_TARGET[row.target_type] || row.target_type
+  const snapshot = row.snapshot || {}
+  return {
+    id: row.id,
+    targetType,
+    targetId: String(row.target_id || ''),
+    reason: row.reason || 'Other',
+    note: row.note || row.resolution_note || '',
+    reporter: snapshot.reporter || snapshot.reporterName || 'Petze member',
+    reporterPhone: snapshot.reporterPhone || '',
+    target: snap({
+      title: snapshot.title || String(row.target_id || ''),
+      photo: snapshot.photo || '',
+      ownerName: snapshot.ownerName || '',
+      ownerType: snapshot.ownerType || '',
+      link: snapshot.link || '',
+      area: snapshot.area || '',
+    }),
+    status: UI_STATUS[row.status] || row.status,
+    createdAt: toMs(row.created_at),
+    updatedAt: toMs(row.updated_at),
+    live: true,
+  }
+}
+
+async function loadLiveReports() {
+  const rows = await AdminService.listReports({ limit: 300 })
+  reports = rows.map(mapLiveReport)
+  notify()
+}
+
+export function refreshAdminReports(force = true) {
+  return hydrateOnce('reports', loadLiveReports, { force })
+}
+
+/** Optimistic local status + resolve_report; returns thenable report. */
+function resolveLive(id, status, action, note) {
+  const row = updateReportStatus(id, status, note)
+  if (!row) return null
+  if (!isUuid(id)) return row
+  return liveResult(row, () => AdminService.resolveReport(id, DB_STATUS[status] || status, action, note || null), {
+    onError: () => refreshAdminReports(true),
+  })
+}
+
 export function subscribeAdminReports(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminReports(false)
   return () => listeners.delete(listener)
 }
 
@@ -621,6 +680,15 @@ export function submitReport({
   }
   reports = [report, ...reports]
   notify()
+  if (useLiveBackend() && isUuid(targetId)) {
+    AdminService.createReport({
+      targetType: DB_TARGET[targetType] || targetType,
+      targetId,
+      reason: report.reason,
+      note: report.note,
+      snapshot: { ...snapshot, reporter: who.reporter, reporterPhone: who.reporterPhone },
+    }).catch((err) => console.warn('[petze admin] createReport:', err?.message || err))
+  }
   return report
 }
 
@@ -651,6 +719,7 @@ function notifyReporter(report, message) {
 }
 
 export function dismissReport(id) {
+  if (useLiveBackend()) return resolveLive(id, 'dismissed', 'dismiss')
   const report = updateReportStatus(id, 'dismissed')
   if (!report) return null
   notifyReporter(report, 'No action needed — thanks for helping keep Petze safe.')
@@ -672,6 +741,10 @@ export async function removeReportedContent(id) {
     const { hideAdminReview } = await import('./adminReviews.js')
     hideAdminReview(targetId, report.reason || 'Hidden after report')
   }
+  if (useLiveBackend()) {
+    const res = resolveLive(id, 'actioned', 'remove_content', `${targetType}:${targetId}`)
+    return res && typeof res.then === 'function' ? res : getReport(id)
+  }
   updateReportStatus(id, 'actioned')
   notifyReporter(report, 'We removed the reported content.')
   logAdminAction({
@@ -688,6 +761,7 @@ export function warnReportedUser(id, message) {
   if (!report) return null
   const userId = inferUserId(report)
   if (userId) warnAdminUser(userId, message || report.reason)
+  if (useLiveBackend()) return resolveLive(id, 'actioned', 'warn_user', userId || message || null)
   updateReportStatus(id, 'actioned')
   notifyReporter(report, 'We warned the user involved.')
   logAdminAction({
@@ -704,6 +778,7 @@ export function suspendReportedUser(id, { days = 7, reason } = {}) {
   if (!report) return null
   const userId = inferUserId(report)
   if (userId) suspendAdminUser(userId, { days, reason: reason || report.reason })
+  if (useLiveBackend()) return resolveLive(id, 'actioned', 'suspend_user', userId || reason || null)
   updateReportStatus(id, 'actioned')
   notifyReporter(report, 'We suspended the user involved.')
   logAdminAction({
@@ -720,6 +795,7 @@ export function banReportedUser(id, reason) {
   if (!report) return null
   const userId = inferUserId(report)
   if (userId) banAdminUser(userId, reason || report.reason)
+  if (useLiveBackend()) return resolveLive(id, 'actioned', 'ban_user', userId || reason || null)
   updateReportStatus(id, 'actioned')
   notifyReporter(report, 'We banned the user involved.')
   logAdminAction({
@@ -732,6 +808,7 @@ export function banReportedUser(id, reason) {
 }
 
 function inferUserId(report) {
+  if (report.live) return report.targetType === 'user' && isUuid(report.targetId) ? report.targetId : null
   if (report.targetType === 'chat') return 'nour'
   if (report.targetType === 'listing' && report.targetId === 'scam-persian') return 'scam-seller'
   if (report.targetType === 'listing') return 'nour'

@@ -1,6 +1,8 @@
 /**
  * Admin Part 3 — audience broadcasts + history.
  */
+import * as AdminService from '../services/admin.service.js'
+import { hydrateOnce, liveResult, toMs, useLiveBackend } from './adminLive.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
 import { listAdminVendorStoreIds, ADMIN_PROVIDER_IDS } from './adminDashboard.js'
@@ -56,9 +58,13 @@ const seedHistory = [
   },
 ]
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminBroadcasts, null)
-let history = Array.isArray(stored?.history) ? stored.history : cloneDemo(seedHistory)
-{
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminBroadcasts, null)
+let history = useLiveBackend()
+  ? []
+  : Array.isArray(stored?.history)
+    ? stored.history
+    : cloneDemo(seedHistory)
+if (!useLiveBackend()) {
   const have = new Set(history.map((h) => h.id))
   seedHistory.forEach((s) => {
     if (!have.has(s.id)) history.push(cloneDemo(s))
@@ -70,6 +76,7 @@ function adminName() {
 }
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminBroadcasts, { history })
 }
 
@@ -79,8 +86,38 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+function mapLiveBroadcast(row) {
+  return {
+    id: row.id,
+    titleEn: row.title_en || '',
+    titleAr: row.title_ar || row.title_en || '',
+    messageEn: row.message_en || '',
+    messageAr: row.message_ar || row.message_en || '',
+    audience: row.audience,
+    audienceLabel: row.audience_label || row.audience,
+    audienceSize: row.audience_size || 0,
+    link: row.link_path || '',
+    status: row.status,
+    sentAt: toMs(row.sent_at || row.scheduled_for || row.created_at),
+    live: true,
+  }
+}
+
+async function loadLiveBroadcasts() {
+  const rows = await AdminService.listBroadcasts()
+  history = rows.map(mapLiveBroadcast)
+  bump()
+}
+
+export function refreshAdminBroadcasts(force = true) {
+  return hydrateOnce('broadcasts', loadLiveBroadcasts, { force })
+}
+
 export function subscribeAdminBroadcasts(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminBroadcasts(false)
   return () => listeners.delete(listener)
 }
 
@@ -189,6 +226,43 @@ export function sendBroadcast(draft) {
   const audience = draft.audience || 'all_users'
   const preview = previewBroadcastAudience(audience)
   if (!draft.titleEn?.trim() || !draft.messageEn?.trim()) return null
+
+  if (useLiveBackend()) {
+    const row = {
+      id: `bc-${Date.now()}`,
+      titleEn: draft.titleEn.trim(),
+      titleAr: (draft.titleAr || draft.titleEn).trim(),
+      messageEn: draft.messageEn.trim(),
+      messageAr: (draft.messageAr || draft.messageEn).trim(),
+      audience,
+      audienceLabel: preview.label,
+      audienceSize: preview.size,
+      link: draft.link || '',
+      status: 'sent',
+      sentAt: Date.now(),
+    }
+    history = [row, ...history]
+    bump()
+    const task = async () => {
+      const created = await AdminService.upsertBroadcast({
+        titleEn: row.titleEn,
+        titleAr: row.titleAr,
+        messageEn: row.messageEn,
+        messageAr: row.messageAr,
+        audience,
+        audienceLabel: preview.label,
+        audienceSize: preview.size,
+        link: row.link,
+      })
+      return AdminService.sendBroadcast(created.id)
+    }
+    // Returns the row synchronously (screen reads truthiness); thenable for the server result.
+    return liveResult(row, task, {
+      onDone: () => refreshAdminBroadcasts(true),
+      onError: () => refreshAdminBroadcasts(true),
+    })
+  }
+
   fanOut(draft, preview)
   const row = {
     id: `bc-${Date.now()}`,

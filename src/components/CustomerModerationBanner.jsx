@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { useLocale } from '../context/LocaleContext.jsx'
 import {
-  getAdminUsersRevision,
   getCurrentCustomerModeration,
-  subscribeAdminUsers,
+  getCustomerModerationRevision,
+  subscribeCustomerModeration,
 } from '../data/adminUsers.js'
 import './CustomerModerationBanner.css'
 
@@ -18,7 +18,7 @@ function formatEnd(ms, locale) {
 
 function CustomerModerationBanner() {
   const { t, locale } = useLocale()
-  useSyncExternalStore(subscribeAdminUsers, getAdminUsersRevision, getAdminUsersRevision)
+  useSyncExternalStore(subscribeCustomerModeration, getCustomerModerationRevision, getCustomerModerationRevision)
   const mod = getCurrentCustomerModeration()
 
   if (!mod || mod.status === 'active' || mod.status === 'warned') return null

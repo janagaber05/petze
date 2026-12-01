@@ -2,6 +2,8 @@
  * Admin Part 2 — marketplace + Lost & Found moderation overlays.
  * Mutates existing marketplace / myListings / kennel / shelter / lostFound data.
  */
+import * as AdminService from '../services/admin.service.js'
+import { hydrateOnce, isUuid, liveResult, toMs, useLiveBackend } from './adminLive.js'
 import { logAdminAction } from './adminAudit.js'
 import { getReports } from './adminReports.js'
 import { warnAdminUser } from './adminUsers.js'
@@ -44,11 +46,12 @@ const seedLfMods = {
   'lost-rocky': { verified: true, hidden: false, removed: false, reason: '', expiresAt: null },
 }
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminContent, null)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminContent, null)
 let listingMods = stored?.listingMods ? { ...seedListingMods, ...stored.listingMods } : cloneDemo(seedListingMods)
 let lfMods = stored?.lfMods ? { ...seedLfMods, ...stored.lfMods } : cloneDemo(seedLfMods)
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminContent, { listingMods, lfMods })
 }
 
@@ -58,8 +61,70 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+let livePendingListings = []
+
+function mapLiveListing(row) {
+  const type = row.listing_type === 'adoption' ? 'adopt' : row.listing_type
+  const price = Number(row.price_amount || 0) / 100
+  return {
+    id: row.id,
+    photo: '/photos/buddy.jpg',
+    photos: [],
+    title: row.title_en || row.title_ar || 'Listing',
+    type: normalizeType(type),
+    typeLabel: typeLabel(type),
+    sellerName: row.seller_kind === 'kennel' ? 'Kennel' : 'Seller',
+    sellerId: row.seller_profile_id || '',
+    sellerType: row.seller_kind === 'kennel' ? 'kennel' : 'user',
+    sellerLink: row.seller_profile_id ? `/admin/users?id=${row.seller_profile_id}` : null,
+    price: price ? `${price.toLocaleString('en-EG')} EGP` : 'Free',
+    area: '',
+    status: 'pending',
+    reports: 0,
+    postedAt: toMs(row.created_at),
+    postedLabel: '—',
+    source: row.seller_kind === 'kennel' ? 'kennel' : 'user',
+    about: row.description_en || '',
+    chats: 0,
+    live: true,
+  }
+}
+
+async function loadLivePending() {
+  const rows = await AdminService.listPendingListings()
+  const fresh = rows.map(mapLiveListing)
+  const have = new Set(fresh.map((r) => r.id))
+  // Keep just-moderated rows visible until the next full reload.
+  const kept = livePendingListings.filter((r) => !have.has(r.id) && listingMods[r.id])
+  livePendingListings = [...fresh, ...kept]
+  bump()
+}
+
+export function refreshAdminContent(force = true) {
+  return hydrateOnce('content', loadLivePending, { force })
+}
+
+function liveListingResult(id, status, reason) {
+  const row = getAdminListing(id)
+  if (!useLiveBackend() || !row) return row
+  return liveResult(row, () => AdminService.moderateListing(id, status, reason || null), {
+    onError: () => refreshAdminContent(true),
+  })
+}
+
+function liveLostFoundResult(id, hidden, reason) {
+  const row = getAdminLostFoundPost(id)
+  if (!useLiveBackend() || !row || !isUuid(id)) return row
+  return liveResult(row, () => AdminService.setLostFoundHidden(id, hidden, reason || null), {
+    onError: () => refreshAdminContent(true),
+  })
+}
+
 export function subscribeAdminContent(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminContent(false)
   return () => listeners.delete(listener)
 }
 
@@ -310,6 +375,19 @@ function collectAdminListings() {
     })
   })
 
+  if (useLiveBackend()) {
+    livePendingListings.forEach((l) => {
+      if (seen.has(l.id)) return
+      seen.add(l.id)
+      rows.push({
+        ...l,
+        status: resolveAdminStatus(l.id, l.status),
+        reports: reportCountFor(l.id),
+        moderation: getListingModeration(l.id),
+      })
+    })
+  }
+
   return rows
 }
 
@@ -405,7 +483,7 @@ export function approveAdminListing(id) {
   }
   logAdminAction({ action: 'listing.approve', targetType: 'listing', targetId: id })
   bump()
-  return getAdminListing(id)
+  return liveListingResult(id, 'available')
 }
 
 export function hideAdminListing(id, reason = 'Hidden by Petze') {
@@ -413,7 +491,7 @@ export function hideAdminListing(id, reason = 'Hidden by Petze') {
   applySellerRemovedMessage(id, reason, 'hidden')
   logAdminAction({ action: 'listing.hide', targetType: 'listing', targetId: id, note: reason })
   bump()
-  return getAdminListing(id)
+  return liveListingResult(id, 'hidden', reason)
 }
 
 export function restoreAdminListing(id) {
@@ -421,7 +499,7 @@ export function restoreAdminListing(id) {
   restoreSellerListing(id)
   logAdminAction({ action: 'listing.restore', targetType: 'listing', targetId: id })
   bump()
-  return getAdminListing(id)
+  return liveListingResult(id, 'available')
 }
 
 export function removeAdminListing(id, reason) {
@@ -435,7 +513,7 @@ export function removeAdminListing(id, reason) {
     note: reason.trim(),
   })
   bump()
-  return getAdminListing(id)
+  return liveListingResult(id, 'hidden', reason.trim())
 }
 
 export function markListingScam(id, reason = 'Scam / fraudulent listing') {
@@ -460,7 +538,7 @@ export function markListingScam(id, reason = 'Scam / fraudulent listing') {
     note: reason,
   })
   bump()
-  return getAdminListing(id)
+  return liveListingResult(id, 'hidden', reason)
 }
 
 export function getListingReports(id) {
@@ -539,7 +617,7 @@ export function hideLostFoundPost(id, reason = 'Hidden by Petze') {
   updateLostFoundPost(id, { adminHidden: true, adminReason: reason })
   logAdminAction({ action: 'lostFound.hide', targetType: 'lostFound', targetId: id, note: reason })
   bump()
-  return getAdminLostFoundPost(id)
+  return liveLostFoundResult(id, true, reason)
 }
 
 export function removeLostFoundPost(id, reason) {
@@ -562,7 +640,7 @@ export function removeLostFoundPost(id, reason) {
     note: reason.trim(),
   })
   bump()
-  return getAdminLostFoundPost(id)
+  return liveLostFoundResult(id, true, reason.trim())
 }
 
 export function extendLostFoundExpiry(id, days = 7) {

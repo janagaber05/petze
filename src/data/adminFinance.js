@@ -1,6 +1,8 @@
 /**
  * Admin Part 3 — fees, commissions, KPIs, payouts.
  */
+import * as AdminService from '../services/admin.service.js'
+import { egp, formatDay, hydrateOnce, liveResult, toMs, toPiastres, useLiveBackend } from './adminLive.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
 import { getCommissionOverride, setCommissionOverride } from './adminModeration.js'
@@ -101,7 +103,7 @@ const seedPayoutExtra = [
   },
 ]
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminFinance, null)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminFinance, null)
 let fees = stored?.fees ? { ...defaultFees, ...stored.fees } : cloneDemo(defaultFees)
 let payoutRows = Array.isArray(stored?.payoutRows) ? stored.payoutRows : []
 
@@ -141,13 +143,14 @@ function ensurePayoutSeeds() {
     if (!have.has(s.id)) payoutRows.push(cloneDemo(s))
   })
 }
-ensurePayoutSeeds()
+if (!useLiveBackend()) ensurePayoutSeeds()
 
 function adminName() {
   return getAdminSession()?.name || 'admin'
 }
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminFinance, { fees, payoutRows })
 }
 
@@ -158,8 +161,106 @@ function bump() {
   notifyVendor()
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+// DB commission keys ↔ UI vendor kinds
+const DB_TO_UI_KIND = { pet_store: 'store', pet_kitchen: 'kitchen', pharmacy: 'pharmacy', kennel: 'kennel' }
+const UI_TO_DB_KIND = { store: 'pet_store', kitchen: 'pet_kitchen', pharmacy: 'pharmacy', kennel: 'kennel' }
+
+function mapLiveFees(row) {
+  const commissionByType = { ...defaultFees.commissionByType }
+  Object.entries(row.commission_by_type || {}).forEach(([k, v]) => {
+    commissionByType[DB_TO_UI_KIND[k] || k] = Number(v)
+  })
+  return {
+    serviceFeeEgp: egp(row.service_fee_amount),
+    deliveryFeeDefault: egp(row.delivery_fee_default_amount),
+    commissionByType,
+  }
+}
+
+function feesToDb(f) {
+  const commissionByType = {}
+  Object.entries(f.commissionByType || {}).forEach(([k, v]) => {
+    commissionByType[UI_TO_DB_KIND[k] || k] = Number(v)
+  })
+  return {
+    serviceFee: toPiastres(f.serviceFeeEgp),
+    deliveryFeeDefault: toPiastres(f.deliveryFeeDefault),
+    commissionByType,
+  }
+}
+
+function mapLivePayout(row) {
+  return {
+    id: row.id,
+    storeId: row.stores?.slug || row.store_id,
+    storeName: row.stores?.name_en || row.stores?.name_ar || '',
+    date: formatDay(row.created_at),
+    createdAt: toMs(row.created_at),
+    period: row.period_label || '',
+    orders: row.orders_count || 0,
+    gross: egp(row.gross_amount),
+    commission: egp(row.commission_amount),
+    refunds: egp(row.refunds_amount),
+    net: egp(row.net_amount),
+    status: row.status,
+    bankLast4: row.bank_last4 || '',
+    reference: row.reference || '',
+    holdReason: row.hold_reason || '',
+    live: true,
+  }
+}
+
+async function loadLiveFinance() {
+  const [feeRow, payouts, overrides] = await Promise.all([
+    AdminService.getPlatformFees(),
+    AdminService.listPayouts(),
+    AdminService.listStoreCommissionOverrides().catch(() => []),
+  ])
+  if (feeRow) fees = mapLiveFees(feeRow)
+  payoutRows = payouts.map(mapLivePayout)
+  overrides.forEach((o) => {
+    setCommissionOverrideQuiet(o.stores?.slug || o.store_id, Number(o.commission_percent))
+  })
+  bump()
+}
+
+function setCommissionOverrideQuiet(storeId, pct) {
+  try {
+    setCommissionOverride(storeId, pct, { silent: true })
+  } catch {
+    /* ignore */
+  }
+}
+
+export function refreshAdminFinance(force = true) {
+  return hydrateOnce('finance', loadLiveFinance, { force })
+}
+
+let feesTimer = null
+function scheduleFeesSync() {
+  clearTimeout(feesTimer)
+  feesTimer = setTimeout(() => {
+    AdminService.updatePlatformFees(feesToDb(fees)).catch((err) => {
+      console.warn('[petze admin] update_platform_fees:', err?.message || err)
+      refreshAdminFinance(true)
+    })
+  }, 300)
+}
+
+function livePayoutResult(id, patch, status, opts = {}) {
+  patchPayout(id, patch)
+  bump()
+  const row = getAdminPayout(id) || { id, ...patch }
+  return liveResult(row, () => AdminService.decidePayout(id, status, opts), {
+    onError: () => refreshAdminFinance(true),
+  })
+}
+
 export function subscribeAdminFinance(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminFinance(false)
   return () => listeners.delete(listener)
 }
 
@@ -202,6 +303,13 @@ export function saveFeeSettings(patch) {
       ...(patch.commissionByType || {}),
     },
   }
+  if (useLiveBackend()) {
+    clearTimeout(feesTimer)
+    bump()
+    return liveResult(getFeeSettings(), () => AdminService.updatePlatformFees(feesToDb(fees)), {
+      onError: () => refreshAdminFinance(true),
+    })
+  }
   logAdminAction({
     admin: adminName(),
     action: 'finance.fees_save',
@@ -219,6 +327,11 @@ export function saveFeeSettings(patch) {
 export function setTypeCommission(type, pct) {
   const value = Math.min(100, Math.max(0, Number(pct)))
   fees.commissionByType = { ...fees.commissionByType, [type]: value }
+  if (useLiveBackend()) {
+    scheduleFeesSync()
+    bump()
+    return
+  }
   logAdminAction({
     admin: adminName(),
     action: 'finance.commission_type',
@@ -230,6 +343,17 @@ export function setTypeCommission(type, pct) {
 }
 
 export function setVendorCommission(storeId, pct) {
+  if (useLiveBackend()) {
+    const clear = pct === '' || pct == null
+    const value = clear ? null : Math.min(100, Math.max(0, Number(pct)))
+    setCommissionOverride(storeId, clear ? NaN : value)
+    bump()
+    // set_store_commission has no "clear" form — only push real overrides.
+    if (clear) return { ok: true }
+    return liveResult({ ok: true, storeId, value }, () => AdminService.setStoreCommission(storeId, value), {
+      onError: () => refreshAdminFinance(true),
+    })
+  }
   setCommissionOverride(storeId, pct === '' || pct == null ? null : Number(pct))
   bump()
 }
@@ -320,10 +444,13 @@ export function getAdminPayouts({ status = 'all', store = 'all' } = {}) {
     .filter((p) => (status === 'all' || p.status === status) && (store === 'all' || p.storeId === store))
     .map((p) => ({
       ...p,
-      storeName: storeDetails[p.storeId]?.name || getVendorSettings(p.storeId)?.name || p.storeId,
+      storeName:
+        p.storeName || storeDetails[p.storeId]?.name || getVendorSettings(p.storeId)?.name || p.storeId,
       bankMasked: `•••• ${p.bankLast4 || '0000'}`,
     }))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .sort((a, b) =>
+      a.createdAt && b.createdAt ? b.createdAt - a.createdAt : String(b.date).localeCompare(String(a.date)),
+    )
 }
 
 export function getAdminPayout(id) {
@@ -337,6 +464,9 @@ function patchPayout(id, patch) {
 export function approvePayout(id) {
   const row = getAdminPayout(id)
   if (!row) return null
+  if (useLiveBackend()) {
+    return livePayoutResult(id, { status: 'approved', holdReason: '' }, 'approved')
+  }
   patchPayout(id, { status: 'approved', holdReason: '' })
   pushVendorNotification({
     storeId: row.storeId,
@@ -360,6 +490,11 @@ export function holdPayout(id, reason) {
   if (!reason?.trim()) return null
   const row = getAdminPayout(id)
   if (!row) return null
+  if (useLiveBackend()) {
+    return livePayoutResult(id, { status: 'on_hold', holdReason: reason.trim() }, 'on_hold', {
+      reason: reason.trim(),
+    })
+  }
   patchPayout(id, { status: 'on_hold', holdReason: reason.trim() })
   pushVendorNotification({
     storeId: row.storeId,
@@ -384,6 +519,14 @@ export function markPayoutPaid(id, reference) {
   if (!reference?.trim()) return null
   const row = getAdminPayout(id)
   if (!row) return null
+  if (useLiveBackend()) {
+    return livePayoutResult(
+      id,
+      { status: 'paid', reference: reference.trim(), holdReason: '' },
+      'paid',
+      { reference: reference.trim() },
+    )
+  }
   patchPayout(id, { status: 'paid', reference: reference.trim(), holdReason: '' })
   pushVendorNotification({
     storeId: row.storeId,

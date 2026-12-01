@@ -3,6 +3,9 @@ import { pushCustomerNotification } from './notifications.js'
 import { getProfile } from './profile.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
+import { hydrateOnce, isUuid, liveResult, toMs, useLiveBackend } from './adminLive.js'
+import * as AdminService from '../services/admin.service.js'
+import { getAuthState, subscribeAuthState } from '../services/auth.service.js'
 
 const listeners = new Set()
 let revision = 0
@@ -66,10 +69,16 @@ function seedUsers() {
   return list
 }
 
-let users = loadDemo(DEMO_STORAGE_KEYS.adminUsers, null)
-if (!Array.isArray(users) || users.length < 10) users = seedUsers()
+let users = []
+if (!useLiveBackend()) {
+  users = loadDemo(DEMO_STORAGE_KEYS.adminUsers, null)
+  if (!Array.isArray(users) || users.length < 10) users = seedUsers()
+}
+// Live-only: statuses the DB has no column for (warned / banned) + suspend metadata.
+const liveOverlay = {}
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminUsers, users)
 }
 
@@ -88,8 +97,71 @@ function adminName() {
   return getAdminSession()?.name || 'admin'
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+function mapLiveUser(row) {
+  const first = row.first_name || ''
+  const last = row.last_name || ''
+  const name = row.display_name || [first, last].filter(Boolean).join(' ') || row.email || 'User'
+  const suspended = Boolean(row.is_suspended ?? row.suspended_at)
+  const overlay = liveOverlay[row.id] || {}
+  let status = suspended ? 'suspended' : 'active'
+  if (overlay.status === 'banned' && suspended) status = 'banned'
+  else if (overlay.status === 'warned' && !suspended) status = 'warned'
+  const reason = row.suspended_reason || row.suspend_reason || overlay.reason || ''
+  return {
+    id: row.id,
+    firstName: first,
+    lastName: last,
+    name,
+    email: row.email || '',
+    role: row.role,
+    phone: row.phone || '',
+    area: '',
+    joinedAt: toMs(row.created_at),
+    pets: 0,
+    orders: 0,
+    listings: 0,
+    reportsAgainst: 0,
+    status,
+    warningMessage: overlay.warningMessage || '',
+    suspendUntil: null,
+    banReason: status === 'banned' ? reason : '',
+    suspendReason: status === 'suspended' ? reason : '',
+    live: true,
+  }
+}
+
+async function loadLiveUsers() {
+  const rows = await AdminService.searchUsers({ limit: 500 })
+  users = rows.map(mapLiveUser)
+  emit()
+}
+
+export function refreshAdminUsers(force = true) {
+  return hydrateOnce('users', loadLiveUsers, { force })
+}
+
+async function ensureLiveUser(id) {
+  if (!isUuid(id) || users.some((u) => u.id === id)) return
+  const row = await AdminService.getUser(id)
+  if (row) {
+    users = [...users, mapLiveUser(row)]
+    emit()
+  }
+}
+
+function patchLiveUser(id, patch) {
+  const found = users.find((u) => u.id === id)
+  if (!found) return null
+  Object.assign(found, patch)
+  emit()
+  return found
+}
+
 export function subscribeAdminUsers(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminUsers(false)
   return () => listeners.delete(listener)
 }
 
@@ -110,7 +182,8 @@ export function getAdminUsers({
     list = list.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
-        u.phone.includes(q) ||
+        String(u.phone || '').includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
         (u.area || '').toLowerCase().includes(q),
     )
   }
@@ -126,11 +199,27 @@ export function getAdminUsers({
 }
 
 export function getAdminUser(id) {
+  if (useLiveBackend() && getAdminSession()?.loggedIn && !users.some((u) => u.id === id)) {
+    hydrateOnce(`user:${id}`, () => ensureLiveUser(id))
+  }
   return users.map(normalizeUserStatus).find((u) => u.id === id) || null
 }
 
-/** Effective status for the logged-in demo customer (by profile id). */
+/** Effective status for the logged-in customer (live: profiles.suspended_at). */
 export function getCurrentCustomerModeration() {
+  if (useLiveBackend()) {
+    const live = getAuthState().profile
+    if (live?.suspended_at) {
+      return {
+        id: live.id,
+        status: 'suspended',
+        suspendReason: live.suspend_reason || '',
+        suspendUntil: null,
+        banReason: '',
+      }
+    }
+    return { status: 'active' }
+  }
   const profile = getProfile()
   const row = getAdminUser(profile.id) || getAdminUser('jana')
   return row || { status: 'active' }
@@ -139,6 +228,20 @@ export function getCurrentCustomerModeration() {
 export function canCustomerPost() {
   const m = getCurrentCustomerModeration()
   return m.status !== 'suspended' && m.status !== 'banned'
+}
+
+/** Subscribe so CustomerRestrictedNotice re-renders when auth profile loads. */
+export function subscribeCustomerModeration(listener) {
+  const unsubAdmin = subscribeAdminUsers(listener)
+  const unsubAuth = subscribeAuthState(listener)
+  return () => {
+    unsubAdmin()
+    unsubAuth()
+  }
+}
+
+export function getCustomerModerationRevision() {
+  return `${getAdminUsersRevision()}:${getAuthState().profile?.suspended_at || ''}:${getAuthState().profileReady}`
 }
 
 function normalizeUserStatus(user) {
@@ -151,6 +254,11 @@ function normalizeUserStatus(user) {
 export function warnAdminUser(id, message) {
   const found = users.find((u) => u.id === id)
   if (!found) return null
+  if (useLiveBackend()) {
+    // No warn RPC — local overlay only.
+    liveOverlay[id] = { ...(liveOverlay[id] || {}), status: 'warned', warningMessage: message || '' }
+    return { ...patchLiveUser(id, { status: 'warned', warningMessage: message || '' }) }
+  }
   found.status = 'warned'
   found.warningMessage = message || ''
   notify()
@@ -181,6 +289,18 @@ export function warnAdminUser(id, message) {
 export function suspendAdminUser(id, { days = 7, reason = '' } = {}) {
   const found = users.find((u) => u.id === id)
   if (!found) return null
+  if (useLiveBackend()) {
+    const note = [days ? `${days}d` : '', reason].filter(Boolean).join(' · ')
+    liveOverlay[id] = { status: 'suspended', reason }
+    const row = patchLiveUser(id, {
+      status: 'suspended',
+      suspendUntil: Date.now() + Number(days) * 86400000,
+      suspendReason: reason,
+    })
+    return liveResult({ ...row }, () => AdminService.suspendUser(id, note || null), {
+      onError: () => refreshAdminUsers(true),
+    })
+  }
   found.status = 'suspended'
   found.suspendUntil = Date.now() + Number(days) * 86400000
   found.suspendReason = reason
@@ -198,6 +318,13 @@ export function suspendAdminUser(id, { days = 7, reason = '' } = {}) {
 export function banAdminUser(id, reason = '') {
   const found = users.find((u) => u.id === id)
   if (!found) return null
+  if (useLiveBackend()) {
+    liveOverlay[id] = { status: 'banned', reason }
+    const row = patchLiveUser(id, { status: 'banned', banReason: reason, suspendUntil: null })
+    return liveResult({ ...row }, () => AdminService.suspendUser(id, `Banned · ${reason}`), {
+      onError: () => refreshAdminUsers(true),
+    })
+  }
   found.status = 'banned'
   found.banReason = reason
   found.suspendUntil = null
@@ -215,6 +342,19 @@ export function banAdminUser(id, reason = '') {
 export function reinstateAdminUser(id) {
   const found = users.find((u) => u.id === id)
   if (!found) return null
+  if (useLiveBackend()) {
+    delete liveOverlay[id]
+    const row = patchLiveUser(id, {
+      status: 'active',
+      warningMessage: '',
+      suspendUntil: null,
+      banReason: '',
+      suspendReason: '',
+    })
+    return liveResult({ ...row }, () => AdminService.restoreUser(id), {
+      onError: () => refreshAdminUsers(true),
+    })
+  }
   found.status = 'active'
   found.warningMessage = ''
   found.warningNotified = false
@@ -231,7 +371,20 @@ export function reinstateAdminUser(id) {
   return { ...found }
 }
 
+/** Live only (admin_set_role). Staff roles are managed from Settings → Team. */
+export function setAdminUserRole(id, role) {
+  if (!useLiveBackend()) return null
+  const row = patchLiveUser(id, { role })
+  if (!row) return null
+  return liveResult({ ...row }, () => AdminService.setRole(id, role), {
+    onError: () => refreshAdminUsers(true),
+  })
+}
+
+export const setUserRole = setAdminUserRole
+
 registerDemoReload(DEMO_STORAGE_KEYS.adminUsers, (data) => {
+  if (useLiveBackend()) return
   users = Array.isArray(data) && data.length ? data : seedUsers()
   emit()
 })

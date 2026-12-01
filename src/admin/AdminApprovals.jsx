@@ -76,29 +76,37 @@ function AdminApprovals() {
     showToast(tOr('admin.common.error', 'Something went wrong'))
   }
 
-  function approve() {
-    const res = decideApproval(current.id, 'approve')
-    if (res?.ok) {
-      showToast(tOr('admin.approvals.approved', 'Approved'))
-      closeDrawer()
-    } else fail()
+  async function approve() {
+    try {
+      const res = await decideApproval(current.id, 'approve')
+      if (res?.ok) {
+        showToast(tOr('admin.approvals.approved', 'Approved'))
+        closeDrawer()
+      } else fail()
+    } catch {
+      fail()
+    }
   }
 
-  function submitModal() {
+  async function submitModal() {
     const value = text.trim()
     if (!value) return
-    const res =
-      modal === 'reject'
-        ? decideApproval(current.id, 'reject', { reason: value })
-        : decideApproval(current.id, 'request_info', { message: value })
-    if (res?.ok) {
-      showToast(
+    try {
+      const res =
         modal === 'reject'
-          ? tOr('admin.approvals.rejected', 'Rejected')
-          : tOr('admin.approvals.infoRequested', 'Info request sent'),
-      )
-      closeDrawer()
-    } else fail()
+          ? await decideApproval(current.id, 'reject', { reason: value })
+          : await decideApproval(current.id, 'request_info', { message: value })
+      if (res?.ok) {
+        showToast(
+          modal === 'reject'
+            ? tOr('admin.approvals.rejected', 'Rejected')
+            : tOr('admin.approvals.infoRequested', 'Info request sent'),
+        )
+        closeDrawer()
+      } else fail()
+    } catch {
+      fail()
+    }
   }
 
   function notifyDoc(doc) {

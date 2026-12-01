@@ -25,6 +25,8 @@ import { getSupabase } from '../lib/supabase.js'
  * @property {boolean|null} [location_allowed]
  * @property {boolean|null} [notifications_allowed]
  * @property {boolean} [is_verified]
+ * @property {string|null} [suspended_at]
+ * @property {string|null} [suspend_reason]
  */
 
 const listeners = new Set()
@@ -278,7 +280,7 @@ export async function fetchProfile(userId) {
   const { data, error } = await supabase
     .from('profiles')
     .select(
-      'id, role, requested_role, first_name, last_name, display_name, email, phone, avatar_url, language_chosen, welcome_done, onboarding_done, location_allowed, notifications_allowed, is_verified',
+      'id, role, requested_role, first_name, last_name, display_name, email, phone, avatar_url, language_chosen, welcome_done, onboarding_done, location_allowed, notifications_allowed, is_verified, suspended_at, suspend_reason',
     )
     .eq('id', userId)
     .is('deleted_at', null)
@@ -316,7 +318,7 @@ export async function updateProfile(userId, patch) {
     .update(body)
     .eq('id', userId)
     .select(
-      'id, role, requested_role, first_name, last_name, display_name, email, phone, avatar_url, language_chosen, welcome_done, onboarding_done, location_allowed, notifications_allowed, is_verified',
+      'id, role, requested_role, first_name, last_name, display_name, email, phone, avatar_url, language_chosen, welcome_done, onboarding_done, location_allowed, notifications_allowed, is_verified, suspended_at, suspend_reason',
     )
     .single()
   if (error) throw new Error(error.message)

@@ -1,6 +1,8 @@
 /**
  * Admin Part 2 — orders across stores: list, cancel, refund.
  */
+import * as AdminService from '../services/admin.service.js'
+import { egp, formatDay, hydrateOnce, isUuid, liveResult, toMs, toPiastres, useLiveBackend } from './adminLive.js'
 import { logAdminAction } from './adminAudit.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, saveDemo } from './demoPersist.js'
 import { getMyOrder, getMyOrders, patchMyOrder } from './myOrders.js'
@@ -46,11 +48,12 @@ function normalizeStatusKey(raw) {
 const listeners = new Set()
 let revision = 0
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminOrders, null)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminOrders, null)
 let refunds = Array.isArray(stored?.refunds) ? stored.refunds : []
 let cancelNotes = stored?.cancelNotes ? cloneDemo(stored.cancelNotes) : {}
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminOrders, { refunds, cancelNotes })
 }
 
@@ -60,8 +63,57 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+let liveOrders = []
+
+function mapLiveOrder(row) {
+  const payment = String(row.payment_method || '')
+  const statusKey = normalizeStatusKey(row.status)
+  const placedAtMs = toMs(row.placed_at || row.created_at)
+  return {
+    id: row.id,
+    number: row.number || row.id,
+    storeId: row.stores?.slug || row.store_id,
+    storeName: row.stores?.name_en || row.stores?.name_ar || 'Store',
+    storeLogo: '',
+    customer: 'Customer',
+    items: [],
+    itemCount: 0,
+    total: egp(row.total_amount),
+    payment,
+    paymentKey: payment,
+    status: row.status,
+    statusKey,
+    statusLabel: statusKey.replace(/_/g, ' '),
+    placedAt: formatDay(row.placed_at || row.created_at),
+    placedAtMs,
+    address: row.delivery_address || null,
+    rider: null,
+    prescription: null,
+    timeline: [],
+    issues: [],
+    refunds: [],
+    cancelReason: row.reject_reason || '',
+    source: 'live',
+    raw: row,
+    live: true,
+  }
+}
+
+async function loadLiveOrders() {
+  const rows = await AdminService.listOrders({ limit: 300 })
+  liveOrders = rows.map(mapLiveOrder)
+  bump()
+}
+
+export function refreshAdminOrders(force = true) {
+  return hydrateOnce('orders', loadLiveOrders, { force })
+}
+
 export function subscribeAdminOrders(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminOrders(false)
   return () => listeners.delete(listener)
 }
 
@@ -123,10 +175,16 @@ export function getAdminOrders({
   query = '',
 } = {}) {
   const byId = new Map()
-  getMyOrders().forEach((o) => {
-    byId.set(o.id, normalizeOrder(o, 'customer'))
-  })
-  storeIds().forEach((sid) => {
+  if (useLiveBackend()) {
+    liveOrders.forEach((o) => {
+      byId.set(o.id, { ...o, refunds: refunds.filter((r) => r.orderId === o.id) })
+    })
+  } else {
+    getMyOrders().forEach((o) => {
+      byId.set(o.id, normalizeOrder(o, 'customer'))
+    })
+  }
+  if (!useLiveBackend()) storeIds().forEach((sid) => {
     ;(getVendorOrders(sid, { limit: 200 }) || []).forEach((o) => {
       if (!byId.has(o.id)) byId.set(o.id, normalizeOrder({ ...o, storeId: sid }, 'vendor'))
       else {
@@ -171,8 +229,28 @@ export function getAdminOrder(id) {
   return getAdminOrders().find((o) => o.id === id) || null
 }
 
+function adminCancelOrderLive(orderId, reason) {
+  const idx = liveOrders.findIndex((o) => o.id === orderId)
+  if (idx < 0) return null
+  const prev = liveOrders[idx]
+  liveOrders[idx] = {
+    ...prev,
+    status: 'cancelled',
+    statusKey: 'cancelled',
+    statusLabel: 'cancelled',
+    cancelReason: reason,
+  }
+  cancelNotes[orderId] = reason
+  bump()
+  return liveResult(getAdminOrder(orderId), () => AdminService.transitionOrderStatus(orderId, 'cancelled', reason), {
+    onError: () => refreshAdminOrders(true),
+    onDone: () => refreshAdminOrders(true),
+  })
+}
+
 export function adminCancelOrder(orderId, reason) {
   if (!reason?.trim()) return null
+  if (useLiveBackend()) return adminCancelOrderLive(orderId, reason.trim())
   const order = getMyOrder(orderId) || getAdminOrder(orderId)
   if (!order && !getMyOrder(orderId)) {
     // try vendor reject path
@@ -233,6 +311,32 @@ export function adminRefundOrder(orderId, { amount, reason, partial = false } = 
   const total = order?.total || order?.totalEgp || 0
   const amt = partial ? Number(amount) || 0 : total
   if (partial && !(amt > 0)) return null
+
+  if (useLiveBackend()) {
+    if (!isUuid(orderId) || !(amt > 0)) return null
+    const entry = {
+      id: `rf-${Date.now()}`,
+      orderId,
+      amount: amt,
+      partial: Boolean(partial),
+      reason: reason.trim(),
+      at: Date.now(),
+      label: partial ? `Partial refund · ${amt} EGP` : `Full refund · ${amt} EGP`,
+    }
+    refunds = [entry, ...refunds]
+    bump()
+    const task = async () => {
+      const refund = await AdminService.requestRefund(orderId, toPiastres(amt), reason.trim())
+      return AdminService.processRefund(refund.id, true, null)
+    }
+    return liveResult({ order: getAdminOrder(orderId), refund: entry }, task, {
+      onError: () => {
+        refunds = refunds.filter((r) => r.id !== entry.id)
+        bump()
+      },
+    })
+  }
+
   const entry = {
     id: `rf-${Date.now()}`,
     orderId,

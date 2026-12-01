@@ -1,3 +1,5 @@
+import * as AdminService from '../services/admin.service.js'
+import { hydrateOnce, liveFire, useLiveBackend } from './adminLive.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
@@ -18,11 +20,12 @@ const seed = {
   verificationOverrides: {}, // approvalId or partner key → { status, note }
 }
 
-let state = loadDemo(DEMO_STORAGE_KEYS.adminModeration, null)
+let state = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminModeration, null)
 if (!state || typeof state !== 'object') state = cloneDemo(seed)
 state = { ...cloneDemo(seed), ...state }
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminModeration, state)
 }
 
@@ -46,8 +49,48 @@ function adminName() {
   return getAdminSession()?.name || 'admin'
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+async function loadLiveFlags() {
+  const [stores, providers] = await Promise.all([
+    AdminService.listStoreFlags(),
+    AdminService.listProviderFlags(),
+  ])
+  const vendorStatus = {}
+  const providerStatus = {}
+  const verificationOverrides = { ...state.verificationOverrides }
+  const flagged = (row) => Boolean(row.is_suspended ?? row.suspended_at)
+  stores.forEach((r) => {
+    const status = flagged(r) ? 'suspended' : 'active'
+    vendorStatus[r.id] = status
+    if (r.slug) vendorStatus[r.slug] = status
+    if (r.is_verified != null) {
+      const ov = { status: r.is_verified ? 'approved' : 'rejected', at: Date.now() }
+      verificationOverrides[`store:${r.id}`] = ov
+      if (r.slug) verificationOverrides[`store:${r.slug}`] = ov
+    }
+  })
+  providers.forEach((r) => {
+    const status = flagged(r) ? 'suspended' : 'active'
+    providerStatus[r.id] = status
+    if (r.slug) providerStatus[r.slug] = status
+  })
+  state = { ...state, vendorStatus, providerStatus, verificationOverrides }
+  emit()
+}
+
+export function refreshAdminModeration(force = true) {
+  return hydrateOnce('moderation', loadLiveFlags, { force })
+}
+
+function liveFlags(task) {
+  if (!useLiveBackend()) return null
+  return liveFire(task, { onError: () => refreshAdminModeration(true) })
+}
+
 export function subscribeAdminModeration(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminModeration(false)
   return () => listeners.delete(listener)
 }
 
@@ -92,6 +135,7 @@ export function getPartnerVerificationOverride(key) {
 }
 
 export function suspendVendor(storeId, reason = '') {
+  const live = liveFlags(() => AdminService.setStoreFlags(storeId, { isSuspended: true, reason }))
   state.vendorStatus = { ...state.vendorStatus, [storeId]: 'suspended' }
   notify()
   pushVendorNotification({
@@ -110,9 +154,11 @@ export function suspendVendor(storeId, reason = '') {
     targetId: storeId,
     note: reason,
   })
+  return live
 }
 
 export function reinstateVendor(storeId) {
+  const live = liveFlags(() => AdminService.setStoreFlags(storeId, { isSuspended: false }))
   state.vendorStatus = { ...state.vendorStatus, [storeId]: 'active' }
   notify()
   pushVendorNotification({
@@ -130,9 +176,13 @@ export function reinstateVendor(storeId) {
     targetType: 'vendor',
     targetId: storeId,
   })
+  return live
 }
 
 export function setVendorVerifiedBadge(storeId, verified) {
+  const live = liveFlags(() =>
+    AdminService.setStoreFlags(storeId, { isVerified: Boolean(verified) }),
+  )
   state.verificationOverrides = {
     ...state.verificationOverrides,
     [`store:${storeId}`]: { status: verified ? 'approved' : 'rejected', at: Date.now() },
@@ -144,6 +194,7 @@ export function setVendorVerifiedBadge(storeId, verified) {
     targetType: 'vendor',
     targetId: storeId,
   })
+  return live
 }
 
 export function isVendorBadgeVerified(storeId, fallback = true) {
@@ -167,7 +218,7 @@ export function featureStore(storeId, featured, { kennel = false } = {}) {
   })
 }
 
-export function setCommissionOverride(storeId, percent) {
+export function setCommissionOverride(storeId, percent, { silent = false } = {}) {
   const value = Number(percent)
   if (Number.isFinite(value)) {
     state.commissionOverrides = { ...state.commissionOverrides, [storeId]: value }
@@ -175,6 +226,10 @@ export function setCommissionOverride(storeId, percent) {
     const next = { ...state.commissionOverrides }
     delete next[storeId]
     state.commissionOverrides = next
+  }
+  if (silent) {
+    emit()
+    return
   }
   notify()
   logAdminAction({
@@ -187,6 +242,9 @@ export function setCommissionOverride(storeId, percent) {
 }
 
 export function suspendProvider(providerId, reason = '') {
+  const live = liveFlags(() =>
+    AdminService.setProviderFlags(providerId, { isSuspended: true, reason }),
+  )
   state.providerStatus = { ...state.providerStatus, [providerId]: 'suspended' }
   notify()
   pushProviderNotification({
@@ -205,9 +263,11 @@ export function suspendProvider(providerId, reason = '') {
     targetId: providerId,
     note: reason,
   })
+  return live
 }
 
 export function reinstateProvider(providerId) {
+  const live = liveFlags(() => AdminService.setProviderFlags(providerId, { isSuspended: false }))
   state.providerStatus = { ...state.providerStatus, [providerId]: 'active' }
   notify()
   pushProviderNotification({
@@ -225,6 +285,7 @@ export function reinstateProvider(providerId) {
     targetType: 'provider',
     targetId: providerId,
   })
+  return live
 }
 
 export function featureProvider(providerId, featured) {
@@ -264,6 +325,7 @@ export function getFeaturedProviderIds() {
 }
 
 registerDemoReload(DEMO_STORAGE_KEYS.adminModeration, (data) => {
+  if (useLiveBackend()) return
   state = data && typeof data === 'object' ? { ...cloneDemo(seed), ...data } : cloneDemo(seed)
   emit()
 })

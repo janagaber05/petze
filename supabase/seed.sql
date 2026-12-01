@@ -21,6 +21,7 @@
 -- Demo logins (password petze123):
 --   jana@petze.app (customer) · kitchen@pawskitchen.eg (vendor)
 --   clinic@pawsandclaws.eg (service_provider) · admin@petze.eg (admin)
+--   moderator@petze.eg (moderator) · password petze123 for all seed users
 --   nour / hassan / omar / layla / sara @petze.app (peer sellers / chat)
 -- =============================================================================
 
@@ -115,6 +116,7 @@ from (
     ('vendor',   'kitchen@pawskitchen.eg',  'Karim',  'Mostafa',  '+201004102201'),
     ('provider', 'clinic@pawsandclaws.eg',  'Hana',   'Karim',    '+201001112233'),
     ('admin',    'admin@petze.eg',          'Petze',  'Admin',    '+201000000001'),
+    ('mod',      'moderator@petze.eg',      'Petze',  'Moderator','+201000000002'),
     ('nour',     'nour@petze.app',          'Nour',   'Ahmed',    '+201005550188'),
     ('hassan',   'hassan@petze.app',        'Hassan', 'Radwan',   '+201112223344'),
     ('omar',     'omar@petze.app',          'Omar',   'Khaled',   '+201223334455'),
@@ -258,6 +260,7 @@ from (
     ('vendor',   'vendor',           true,  '/photos/seller1.jpg',    'maadi'),
     ('provider', 'service_provider', true,  '/photos/vet-hana.jpg',   'maadi'),
     ('admin',    'admin',            true,  null,                     'cairo'),
+    ('mod',      'moderator',        true,  null,                     'cairo'),
     ('nour',     'customer',         true,  '/photos/seller2.jpg',    'nasr-city'),
     ('hassan',   'customer',         true,  '/photos/seller3.jpg',    'maadi'),
     ('omar',     'customer',         true,  '/photos/seller3.jpg',    'heliopolis'),

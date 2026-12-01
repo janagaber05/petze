@@ -26,6 +26,8 @@ import {
   subscribeStrayPartners,
 } from './strayPartners.js'
 import { serviceProviders } from './services.js'
+import { hydrateOnce, isUuid, liveResult, toMs, useLiveBackend } from './adminLive.js'
+import * as AdminService from '../services/admin.service.js'
 
 const listeners = new Set()
 let revision = 0
@@ -111,13 +113,17 @@ const seedPartnerMeta = {
   'sp-heliopolis-safe': { capacity: 5, openOverride: null },
 }
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminSos, null)
-let reports = Array.isArray(stored?.reports) ? stored.reports : cloneDemo(seedReports)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminSos, null)
+let reports = useLiveBackend()
+  ? []
+  : Array.isArray(stored?.reports)
+    ? stored.reports
+    : cloneDemo(seedReports)
 let partnerMeta = stored?.partnerMeta
   ? { ...seedPartnerMeta, ...stored.partnerMeta }
   : cloneDemo(seedPartnerMeta)
 
-{
+if (!useLiveBackend()) {
   const have = new Set(reports.map((r) => r.id))
   seedReports.forEach((s) => {
     if (!have.has(s.id)) reports.push(cloneDemo(s))
@@ -129,6 +135,7 @@ function adminName() {
 }
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminSos, { reports, partnerMeta })
 }
 
@@ -138,8 +145,67 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+let livePartners = []
+
+function mapLiveStray(row) {
+  return {
+    id: row.id,
+    animal: row.animal_type || 'other',
+    conditions: row.conditions || [],
+    consciousness: row.consciousness || '',
+    note: row.note || '',
+    address: row.address_line || '',
+    landmark: row.landmark || '',
+    lat: null,
+    lng: null,
+    photos: row.photo_urls || [],
+    status: row.status,
+    partnerId: row.partner_id || null,
+    reporterName: 'Petze member',
+    createdAt: toMs(row.created_at),
+    updatedAt: toMs(row.updated_at),
+    live: true,
+  }
+}
+
+function mapLivePartner(row) {
+  return {
+    id: row.id,
+    name: row.name_en || row.name_ar || 'Partner',
+    photo: row.photo_url || '/photos/clinic1.jpg',
+    area: row.area_label || '',
+    distanceKm: null,
+    openNow: row.open_override ?? true,
+    acceptsDogs: row.accepts_dogs !== false,
+    acceptsCats: row.accepts_cats !== false,
+    freeIntake: row.free_intake !== false,
+    phone: row.phone || '',
+    enabled: row.is_active !== false,
+    capacity: row.capacity ?? 5,
+    openOverride: row.open_override ?? null,
+    live: true,
+  }
+}
+
+async function loadLiveSos() {
+  const [stray, partners] = await Promise.all([
+    AdminService.listStrayReports(),
+    AdminService.listSosPartners(),
+  ])
+  reports = stray.map(mapLiveStray)
+  livePartners = partners.map(mapLivePartner)
+  bump()
+}
+
+export function refreshAdminSos(force = true) {
+  return hydrateOnce('sos', loadLiveSos, { force })
+}
+
 export function subscribeAdminSos(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminSos(false)
   const u1 = subscribeProviderPanel(() => bump())
   const u2 = subscribeStrayPartners(() => bump())
   return () => {
@@ -200,6 +266,13 @@ export function setAdminVetEmergency(id, on) {
 }
 
 export function getAdminStrayPartners() {
+  if (useLiveBackend()) {
+    return livePartners.map((p) => {
+      const meta = partnerMeta[p.id] || {}
+      const openNow = meta.openOverride != null ? meta.openOverride : p.openNow
+      return { ...p, capacity: meta.capacity ?? p.capacity, openNow }
+    })
+  }
   return strayPartners.map((p) => {
     const meta = partnerMeta[p.id] || { capacity: 5, openOverride: null }
     const enabled = isStrayPartner(p.id)
@@ -214,6 +287,14 @@ export function getAdminStrayPartners() {
 }
 
 export function setPartnerEnabled(id, on) {
+  if (useLiveBackend()) {
+    livePartners = livePartners.map((p) => (p.id === id ? { ...p, enabled: Boolean(on) } : p))
+    bump()
+    return liveResult({ ok: true, id, enabled: Boolean(on) }, () =>
+      AdminService.setSosPartnerFlags(id, { isActive: Boolean(on) }),
+      { onError: () => refreshAdminSos(true) },
+    )
+  }
   setStrayPartner(id, on)
   bump()
 }
@@ -282,6 +363,16 @@ export function ingestStrayReport(payload) {
 export function assignStrayPartner(reportId, partnerId) {
   const found = reports.find((r) => r.id === reportId)
   if (!found || !partnerId) return null
+  if (useLiveBackend()) {
+    found.partnerId = partnerId
+    found.status = found.status === 'new' ? 'assigned' : found.status
+    found.updatedAt = Date.now()
+    bump()
+    if (!isUuid(reportId) || !isUuid(partnerId)) return { ...found }
+    return liveResult({ ...found }, () => AdminService.transitionStrayReport(reportId, 'assigned', partnerId), {
+      onError: () => refreshAdminSos(true),
+    })
+  }
   found.partnerId = partnerId
   found.status = found.status === 'new' ? 'assigned' : found.status
   found.updatedAt = Date.now()
@@ -308,6 +399,15 @@ export function assignStrayPartner(reportId, partnerId) {
 export function updateStrayReportStatus(reportId, status) {
   const found = reports.find((r) => r.id === reportId)
   if (!found) return null
+  if (useLiveBackend()) {
+    found.status = status
+    found.updatedAt = Date.now()
+    bump()
+    if (!isUuid(reportId)) return { ...found }
+    return liveResult({ ...found }, () => AdminService.transitionStrayReport(reportId, status, found.partnerId || null), {
+      onError: () => refreshAdminSos(true),
+    })
+  }
   found.status = status
   found.updatedAt = Date.now()
   const labels = {

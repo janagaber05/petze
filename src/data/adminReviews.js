@@ -15,11 +15,13 @@ import {
 import { deleteProviderReviewReply, getProviderReviews } from './providerPanel.js'
 import { ADMIN_PROVIDER_IDS, listAdminVendorStoreIds } from './adminDashboard.js'
 import { getVendorStoreReviews } from './vendor.js'
+import { isUuid, liveResult, useLiveBackend } from './adminLive.js'
+import * as AdminService from '../services/admin.service.js'
 
 const listeners = new Set()
 let revision = 0
 
-const stored = loadDemo(DEMO_STORAGE_KEYS.adminReviews, null)
+const stored = useLiveBackend() ? null : loadDemo(DEMO_STORAGE_KEYS.adminReviews, null)
 let hidden = stored?.hidden ? cloneDemo(stored.hidden) : {}
 let removedReplies = stored?.removedReplies ? cloneDemo(stored.removedReplies) : {}
 
@@ -82,6 +84,7 @@ const seedExtras = [
 ]
 
 function ensureSeedReviews() {
+  if (useLiveBackend()) return
   seedExtras.forEach((r) => {
     if (!getReview(r.id)) {
       syncVendorReviewReply({
@@ -105,6 +108,7 @@ function ensureSeedReviews() {
 ensureSeedReviews()
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminReviews, { hidden, removedReplies })
 }
 
@@ -233,6 +237,19 @@ export function getAdminReview(id) {
   return collectReviews().find((r) => r.id === id) || null
 }
 
+function liveReviewResult(id, hiddenFlag, reason) {
+  const row = getAdminReview(id) || { id, hidden: hiddenFlag }
+  if (!useLiveBackend() || !isUuid(id)) return row
+  return liveResult(row, () => AdminService.setReviewHidden(id, hiddenFlag, reason || null), {
+    onError: () => {
+      if (hiddenFlag) delete hidden[id]
+      else hidden[id] = { at: Date.now(), reason: reason || '' }
+      updateReview(id, { hidden: !hiddenFlag })
+      bump()
+    },
+  })
+}
+
 export function hideAdminReview(id, reason = '') {
   hidden[id] = { at: Date.now(), reason }
   updateReview(id, { hidden: true })
@@ -243,7 +260,7 @@ export function hideAdminReview(id, reason = '') {
     note: reason,
   })
   bump()
-  return getAdminReview(id)
+  return liveReviewResult(id, true, reason)
 }
 
 export function restoreAdminReview(id) {
@@ -251,7 +268,7 @@ export function restoreAdminReview(id) {
   updateReview(id, { hidden: false })
   logAdminAction({ action: 'review.restore', targetType: 'review', targetId: id })
   bump()
-  return getAdminReview(id)
+  return liveReviewResult(id, false)
 }
 
 export function removeAbusiveReview(id, reason) {
@@ -265,6 +282,9 @@ export function removeAbusiveReview(id, reason) {
     note: reason.trim(),
   })
   bump()
+  if (useLiveBackend() && isUuid(id)) {
+    return liveResult({ ok: true }, () => AdminService.setReviewHidden(id, true, reason.trim()))
+  }
   return true
 }
 

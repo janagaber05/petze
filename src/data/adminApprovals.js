@@ -1,3 +1,4 @@
+import * as AdminService from '../services/admin.service.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
 import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
@@ -10,6 +11,7 @@ import {
   setPharmacistLicenseStatus,
 } from './vendorPharmacy.js'
 import { setPartnerVerificationOverride } from './adminModeration.js'
+import { hydrateOnce, liveResult, toMs, useLiveBackend } from './adminLive.js'
 
 const listeners = new Set()
 let revision = 0
@@ -151,12 +153,85 @@ function normalizeApprovals(list) {
   return cloneDemo(list).map((row) => ({ ...row, docs: normalizeDocs(row.docs) }))
 }
 
-let approvals = loadDemo(DEMO_STORAGE_KEYS.adminApprovals, null)
-if (!Array.isArray(approvals) || !approvals.length) approvals = cloneDemo(seedPending)
-else approvals = normalizeApprovals(approvals)
+let approvals = []
+if (!useLiveBackend()) {
+  approvals = loadDemo(DEMO_STORAGE_KEYS.adminApprovals, null)
+  if (!Array.isArray(approvals) || !approvals.length) approvals = cloneDemo(seedPending)
+  else approvals = normalizeApprovals(approvals)
+}
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminApprovals, approvals)
+}
+
+/* ─── Live (Supabase) ─────────────────────────────────────── */
+
+function mapApplication(row) {
+  const payload = row.payload || {}
+  const kind = row.kind === 'sos_partner' ? 'provider' : row.kind
+  return {
+    id: row.id,
+    kind,
+    type: row.subtype || (kind === 'kennel' ? 'kennel' : kind),
+    businessName: row.business_name || '',
+    contactName: row.contact_name || '',
+    email: row.email || '',
+    phone: row.phone || '',
+    area: row.area_label || '',
+    address: row.address_line || '',
+    submittedAt: toMs(row.created_at),
+    docs: normalizeDocs(payload.docs || payload.documents || []),
+    status: row.status,
+    storeId: row.store_id || null,
+    providerId: row.provider_id || null,
+    pharmacistId: row.pharmacist_id || null,
+    rejectReason: row.reject_reason || '',
+    live: true,
+  }
+}
+
+function mapPharmacist(row) {
+  return {
+    id: `ph-${row.id}`,
+    kind: 'pharmacist',
+    type: 'pharmacist',
+    businessName: row.name || '',
+    contactName: row.name || '',
+    email: '',
+    phone: row.phone || '',
+    area: '',
+    address: row.stores?.name_en || '',
+    submittedAt: toMs(row.created_at),
+    docs: normalizeDocs([{ name: 'Pharmacist license' }]),
+    status: 'pending',
+    pharmacistId: row.id,
+    storeId: row.store_id || null,
+    pharmacistOnly: true,
+    live: true,
+  }
+}
+
+async function loadLiveApprovals() {
+  const [apps, pharmacists] = await Promise.all([
+    AdminService.listVerificationApplications({ status: 'pending' }),
+    AdminService.listPharmacistsPending(),
+  ])
+  const linked = new Set(apps.map((a) => a.pharmacist_id).filter(Boolean))
+  approvals = [
+    ...apps.map(mapApplication),
+    ...pharmacists.filter((p) => !linked.has(p.id)).map(mapPharmacist),
+  ]
+  emit()
+}
+
+export function refreshAdminApprovals(force = true) {
+  return hydrateOnce('approvals', loadLiveApprovals, { force })
+}
+
+/** Lets other admin facades (dashboard) nudge subscribers. */
+export function notifyAdminApprovalsListeners() {
+  emit()
 }
 
 function notify() {
@@ -176,6 +251,7 @@ function adminName() {
 
 export function subscribeAdminApprovals(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminApprovals(false)
   return () => listeners.delete(listener)
 }
 
@@ -271,9 +347,39 @@ function notifyPartner(row, title, body, titleAr, bodyAr) {
   })
 }
 
+function decideApprovalLive(row, decision, { reason = '', message = '' } = {}) {
+  if (decision === 'reject' && !reason) return { ok: false, error: 'reason_required' }
+  if (decision === 'request_info' && !message) return { ok: false, error: 'message_required' }
+  if (!['approve', 'reject', 'request_info'].includes(decision)) {
+    return { ok: false, error: 'unknown' }
+  }
+  const statusMap = { approve: 'approved', reject: 'rejected', request_info: 'needs_info' }
+  row.status = statusMap[decision]
+  row.decidedAt = Date.now()
+  if (reason) row.rejectReason = reason
+  if (message) row.infoMessage = message
+  const snapshot = { ...row }
+  emit()
+  const task = async () => {
+    // No RPC for "request info" (decide_verification is approved|rejected only).
+    if (decision === 'request_info') return null
+    const approve = decision === 'approve'
+    if (row.pharmacistOnly) {
+      return AdminService.verifyPharmacistLicense(row.pharmacistId, approve, approve ? null : reason)
+    }
+    return AdminService.decideVerification(row.id, approve ? 'approved' : 'rejected', reason || null)
+  }
+  return liveResult({ ok: true, row: snapshot }, task, {
+    onDone: () => refreshAdminApprovals(true),
+    onError: () => refreshAdminApprovals(true),
+  })
+}
+
+/** Mock: sync `{ ok, row }`. Live: same shape now (optimistic) and thenable for the server result. */
 export function decideApproval(id, decision, { reason = '', message = '' } = {}) {
   const row = approvals.find((a) => a.id === id)
   if (!row || row.status !== 'pending') return null
+  if (useLiveBackend()) return decideApprovalLive(row, decision, { reason, message })
 
   if (decision === 'approve') {
     row.status = 'approved'
@@ -380,6 +486,7 @@ export function notifyExpiringDocument(doc) {
 }
 
 registerDemoReload(DEMO_STORAGE_KEYS.adminApprovals, (data) => {
+  if (useLiveBackend()) return
   approvals =
     Array.isArray(data) && data.length ? normalizeApprovals(data) : cloneDemo(seedPending)
   emit()

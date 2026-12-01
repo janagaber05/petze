@@ -5,6 +5,9 @@ import { logAdminAction } from './adminAudit.js'
 import { getAdminSession } from './adminAuth.js'
 import { DEMO_STORAGE_KEYS, cloneDemo, loadDemo, saveDemo } from './demoPersist.js'
 
+import { hydrateOnce, liveResult, toMs, useLiveBackend } from './adminLive.js'
+import * as AdminService from '../services/admin.service.js'
+
 const listeners = new Set()
 let revision = 0
 const now = Date.now()
@@ -95,9 +98,9 @@ const stored = loadDemo(DEMO_STORAGE_KEYS.adminSettings, null)
 let zones = Array.isArray(stored?.zones) ? stored.zones : cloneDemo(seedZones)
 let platform = stored?.platform ? { ...seedPlatform, ...stored.platform } : cloneDemo(seedPlatform)
 let policies = stored?.policies ? { ...seedPolicies, ...stored.policies } : cloneDemo(seedPolicies)
-let team = Array.isArray(stored?.team) ? stored.team : cloneDemo(seedTeam)
+let team = useLiveBackend() ? [] : Array.isArray(stored?.team) ? stored.team : cloneDemo(seedTeam)
 
-{
+if (!useLiveBackend()) {
   const have = new Set(team.map((t) => t.id))
   seedTeam.forEach((s) => {
     if (!have.has(s.id)) team.push(cloneDemo(s))
@@ -109,7 +112,12 @@ function adminName() {
 }
 
 function persist() {
-  saveDemo(DEMO_STORAGE_KEYS.adminSettings, { zones, platform, policies, team })
+  saveDemo(DEMO_STORAGE_KEYS.adminSettings, {
+    zones,
+    platform,
+    policies,
+    team: useLiveBackend() ? [] : team,
+  })
 }
 
 function bump() {
@@ -118,8 +126,40 @@ function bump() {
   listeners.forEach((l) => l())
 }
 
+/* ─── Live team (profiles with role admin|moderator) ─────── */
+
+const toAppRole = (panelRole) => (panelRole === 'super' ? 'admin' : 'moderator')
+const toPanelRole = (appRole) => (appRole === 'admin' ? 'super' : 'support')
+
+function mapTeamRow(row) {
+  return {
+    id: row.id,
+    name:
+      row.display_name ||
+      [row.first_name, row.last_name].filter(Boolean).join(' ') ||
+      row.email ||
+      'Admin',
+    email: row.email || '',
+    role: toPanelRole(row.role),
+    status: 'active',
+    lastActive: toMs(row.updated_at) || null,
+    live: true,
+  }
+}
+
+async function loadLiveTeam() {
+  const rows = await AdminService.listTeam()
+  team = rows.map(mapTeamRow)
+  bump()
+}
+
+export function refreshAdminTeam(force = true) {
+  return hydrateOnce('team', loadLiveTeam, { force })
+}
+
 export function subscribeAdminSettings(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminTeam(false)
   return () => listeners.delete(listener)
 }
 
@@ -205,6 +245,20 @@ export function inviteAdmin({ name, email, role }) {
     lastActive: null,
   }
   team = [row, ...team]
+  if (useLiveBackend()) {
+    // Invite = promote an existing profile (accounts are created via Auth signup).
+    const task = async () => {
+      const found = (await AdminService.searchUsers({ query: row.email, limit: 5 })).find(
+        (u) => String(u.email || '').toLowerCase() === row.email,
+      )
+      if (!found) throw new Error('user_not_found')
+      return AdminService.setRole(found.id, toAppRole(role))
+    }
+    return liveResult({ ok: true, admin: row }, task, {
+      onDone: () => refreshAdminTeam(true),
+      onError: () => refreshAdminTeam(true),
+    })
+  }
   logAdminAction({
     admin: adminName(),
     action: 'team.invite',
@@ -218,6 +272,13 @@ export function inviteAdmin({ name, email, role }) {
 
 export function setAdminRole(id, role) {
   team = team.map((t) => (t.id === id ? { ...t, role } : t))
+  if (useLiveBackend()) {
+    bump()
+    return liveResult({ ok: true }, () => AdminService.setRole(id, toAppRole(role)), {
+      onDone: () => refreshAdminTeam(true),
+      onError: () => refreshAdminTeam(true),
+    })
+  }
   logAdminAction({
     admin: adminName(),
     action: 'team.role',
@@ -230,6 +291,15 @@ export function setAdminRole(id, role) {
 
 export function setAdminStatus(id, status) {
   team = team.map((t) => (t.id === id ? { ...t, status } : t))
+  if (useLiveBackend()) {
+    bump()
+    // Deactivate = drop staff access (customer). Reactivate re-adds via invite.
+    if (status !== 'inactive') return { ok: true }
+    return liveResult({ ok: true }, () => AdminService.setRole(id, 'customer'), {
+      onDone: () => refreshAdminTeam(true),
+      onError: () => refreshAdminTeam(true),
+    })
+  }
   logAdminAction({
     admin: adminName(),
     action: status === 'active' ? 'team.activate' : 'team.deactivate',

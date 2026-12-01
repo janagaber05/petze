@@ -1,12 +1,15 @@
+import * as AdminService from '../services/admin.service.js'
 import { DEMO_STORAGE_KEYS, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
+import { hydrateOnce, toMs, useLiveBackend } from './adminLive.js'
 
 const listeners = new Set()
 let revision = 0
 
-let entries = loadDemo(DEMO_STORAGE_KEYS.adminAudit, [])
+let entries = useLiveBackend() ? [] : loadDemo(DEMO_STORAGE_KEYS.adminAudit, [])
 if (!Array.isArray(entries)) entries = []
 
 function persist() {
+  if (useLiveBackend()) return
   saveDemo(DEMO_STORAGE_KEYS.adminAudit, entries)
 }
 
@@ -21,8 +24,40 @@ function emit() {
   listeners.forEach((l) => l())
 }
 
+function mapAuditRow(row) {
+  return {
+    id: row.id,
+    at: toMs(row.created_at),
+    admin: row.actor_label || row.actor_id || '',
+    action: row.action,
+    targetType: row.target_type || '',
+    targetId: row.target_id || '',
+    note: row.note || '',
+  }
+}
+
+async function loadLiveAudit() {
+  const rows = await AdminService.listAuditLog({ limit: 500 })
+  entries = rows.map(mapAuditRow)
+  emit()
+}
+
+export function refreshAdminAudit(force = true) {
+  return hydrateOnce('audit', loadLiveAudit, { force })
+}
+
+let refreshTimer = null
+function scheduleLiveRefresh() {
+  if (refreshTimer) return
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    refreshAdminAudit(true)
+  }, 1500)
+}
+
 export function subscribeAdminAudit(listener) {
   listeners.add(listener)
+  if (useLiveBackend()) refreshAdminAudit(false)
   return () => listeners.delete(listener)
 }
 
@@ -48,6 +83,21 @@ export function getAdminAuditLog({
       return true
     })
     .slice(0, limit)
+}
+
+/** Live audit log (react-query). Maps DB rows into mock shape. */
+export async function fetchAdminAuditLog({ limit = 100 } = {}) {
+  if (!useLiveBackend()) return getAdminAuditLog({ limit })
+  const rows = await AdminService.listAuditLog({ limit })
+  return (rows || []).map((r) => ({
+    id: r.id,
+    at: new Date(r.created_at).getTime(),
+    admin: r.actor_label || r.actor_id || 'staff',
+    action: r.action,
+    targetType: r.target_type || '',
+    targetId: r.target_id || '',
+    note: r.note || '',
+  }))
 }
 
 export function exportAdminAuditCsv(filters = {}) {
@@ -92,12 +142,18 @@ export function logAdminAction({ admin = 'admin', action, targetType = '', targe
     targetId,
     note,
   }
+  if (useLiveBackend()) {
+    // Server RPCs write audit_log; just refetch shortly after.
+    scheduleLiveRefresh()
+    return row
+  }
   entries = [row, ...entries].slice(0, 500)
   notify()
   return row
 }
 
 registerDemoReload(DEMO_STORAGE_KEYS.adminAudit, (data) => {
+  if (useLiveBackend()) return
   entries = Array.isArray(data) ? data : []
   emit()
 })

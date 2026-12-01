@@ -1,7 +1,13 @@
+import * as AdminService from '../services/admin.service.js'
+import { hydrateOnce, useLiveBackend } from './adminLive.js'
 import { getPendingListingCount } from './adminContent.js'
 import { getNewReportsCount } from './adminReports.js'
 import { getAdminUsers } from './adminUsers.js'
-import { getApprovalCounts, getExpiringDocuments } from './adminApprovals.js'
+import {
+  getApprovalCounts,
+  getExpiringDocuments,
+  notifyAdminApprovalsListeners,
+} from './adminApprovals.js'
 import {
   getCommerceOrders,
   getCommerceVendorBreakdown,
@@ -59,7 +65,40 @@ function vendorKind(store) {
   return vendorKindOf(store.id)
 }
 
+let liveCounts = null
+
+function applyLiveCounts(kpis) {
+  const c = liveCounts
+  if (!c) return kpis
+  return {
+    ...kpis,
+    users: c.users ?? kpis.users,
+    ordersToday: c.orders_today ?? kpis.ordersToday,
+    gmvToday:
+      c.gmv_delivered_today != null ? Math.round(c.gmv_delivered_today / 100) : kpis.gmvToday,
+    pendingApprovals: c.pending_approvals ?? kpis.pendingApprovals,
+    openReports: c.open_reports ?? kpis.openReports,
+    sosReportsNew: c.sos_reports_new ?? kpis.sosReportsNew,
+  }
+}
+
+async function loadLiveCounts() {
+  liveCounts = await AdminService.getDashboardCounts()
+  // Dashboard re-renders on approvals revision — nudge it.
+  notifyAdminApprovalsListeners()
+}
+
+export function refreshAdminDashboardCounts(force = true) {
+  return hydrateOnce('dashboard-counts', loadLiveCounts, { force })
+}
+
 export function getAdminDashboardKpis() {
+  if (!useLiveBackend()) return computeAdminDashboardKpis()
+  refreshAdminDashboardCounts(false)
+  return applyLiveCounts(computeAdminDashboardKpis())
+}
+
+function computeAdminDashboardKpis() {
   const users = getAdminUsers({ pageSize: 1000 }).total
   const ids = listAdminVendorStoreIds()
   const stores = getVendorStores(ids)
@@ -96,6 +135,12 @@ export function getAdminDashboardKpis() {
     sosVetsAvailable: getSosOpenVets().length,
     expiringDocs: getExpiringDocuments(30).length,
   }
+}
+
+/** Same KPIs as a promise (forces a fresh RPC when live). */
+export async function fetchAdminDashboardKpis() {
+  if (useLiveBackend()) await refreshAdminDashboardCounts(true)
+  return getAdminDashboardKpis()
 }
 
 export function getAdminDashboardCharts(range = 7, locale = 'en') {

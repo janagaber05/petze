@@ -346,7 +346,7 @@ begin
       select 1
       from public.pets pet
       where pet.id = p_pet_id
-        and pet.owner_id = v_uid
+        and pet.owner_id = v_order.customer_id
         and pet.deleted_at is null
     ) and not public.is_staff() then
       raise exception 'not your pet' using errcode = '42501';
@@ -382,7 +382,7 @@ begin
   values (
     v_order.store_id,
     v_order.id,
-    v_uid,
+    v_order.customer_id,
     p_pet_id,
     'pending'::public.prescription_status,
     p_image_urls,

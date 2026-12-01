@@ -24,7 +24,8 @@ import {
 import { canCustomerPost } from '../data/adminUsers.js'
 import { getPet, getPetSummaries } from '../data/pets.js'
 import CustomerRestrictedNotice from '../components/CustomerRestrictedNotice.jsx'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
+import { getProfile } from '../data/profile.js'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import SubHeader from '../components/SubHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -275,8 +276,13 @@ function PostLostFound() {
       <MapPinSheet
         open={pinOpen}
         onClose={() => setPinOpen(false)}
-        onConfirm={({ lat, lng }) => update({ lat, lng })}
+        onConfirm={({ lat, lng }) => update({ lat, lng, locationSource: 'pin' })}
         title={draft.type === 'lost' ? 'Last seen location' : 'Where did you find them?'}
+        initialCenter={
+          draft.lat != null && draft.lng != null
+            ? [draft.lat, draft.lng]
+            : mapCenterFromCity(getProfile()?.area) || undefined
+        }
       />
     </div>
   )

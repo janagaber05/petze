@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
 import LocationSheet from '../components/LocationSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
+import { getProfile } from '../data/profile.js'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -472,6 +473,7 @@ function LostFound() {
         onClose={() => setPinOpen(false)}
         onConfirm={setSightingPin}
         title={t('lostFound.whereSeen')}
+        initialCenter={mapCenterFromCity(getSelectedArea() || getProfile()?.area) || undefined}
       />
     </div>
   )

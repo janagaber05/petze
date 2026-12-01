@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { getProfile } from '../data/profile.js'
 import { useLiveBackend } from '../lib/env.js'
 import {
   ArrowRightIcon,
@@ -364,7 +365,9 @@ function Sos() {
         onConfirm={onPickPin}
         title="Pick your area"
         initialCenter={
-          coords ? [coords.lat, coords.lng] : [SOS_MAP_SEED.lat, SOS_MAP_SEED.lng]
+          coords
+            ? [coords.lat, coords.lng]
+            : mapCenterFromCity(getProfile()?.area) || [SOS_MAP_SEED.lat, SOS_MAP_SEED.lng]
         }
       />
     </div>

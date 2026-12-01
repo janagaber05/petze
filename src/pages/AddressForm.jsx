@@ -5,10 +5,11 @@ import {
   addressLabels,
   emptyAddressForm,
   getAddress,
+  getProfile,
   profileAreas,
   saveAddress,
 } from '../data/profile.js'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
 import SubHeader from '../components/SubHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { formatArea } from '../utils/areas.js'
@@ -195,6 +196,11 @@ function AddressForm() {
         onClose={() => setPinOpen(false)}
         onConfirm={({ lat, lng }) => update({ lat, lng })}
         title="Drop a pin"
+        initialCenter={
+          form.lat != null && form.lng != null
+            ? [form.lat, form.lng]
+            : mapCenterFromCity(form.area || getProfile()?.area) || undefined
+        }
       />
     </div>
   )

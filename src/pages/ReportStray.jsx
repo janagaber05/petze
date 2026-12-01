@@ -17,7 +17,7 @@ import {
   saveStrayReport,
 } from '../data/strayPartners.js'
 import { resolveSosLocation, SOS_MAP_SEED } from '../data/providerPanel.js'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import SubHeader from '../components/SubHeader.jsx'
 import './ReportStray.css'
@@ -374,7 +374,7 @@ function ReportStray() {
         initialCenter={
           hasPoint(report)
             ? [report.lat, report.lng]
-            : [SOS_MAP_SEED.lat, SOS_MAP_SEED.lng]
+            : mapCenterFromCity(getProfile()?.area) || [SOS_MAP_SEED.lat, SOS_MAP_SEED.lng]
         }
       />
     </div>

@@ -19,3 +19,8 @@
 .map-pin-confirm {
   width: 100%;
 }
+
+.map-pin-confirm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

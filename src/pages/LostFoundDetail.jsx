@@ -21,7 +21,8 @@ import {
   subscribeLostFound,
 } from '../data/lostFound.js'
 import { submitReport } from '../data/adminReports.js'
-import MapPinSheet from '../components/MapPinSheet.jsx'
+import MapPinSheet, { mapCenterFromCity } from '../components/MapPinSheet.jsx'
+import { getProfile } from '../data/profile.js'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { shareContent } from '../utils/share.js'
@@ -685,6 +686,7 @@ function LostFoundDetail() {
         onClose={() => setPinOpen(false)}
         onConfirm={setSightingPin}
         title="Where did you see it?"
+        initialCenter={mapCenterFromCity(getProfile()?.area) || undefined}
       />
     </div>
   )

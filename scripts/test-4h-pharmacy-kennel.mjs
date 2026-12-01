@@ -299,6 +299,40 @@ async function main() {
     } else pass('manager reject with reason', data.reject_reason)
   }
 
+  // —— Staff may reject but cannot approve (no auto-pick pharmacist) ——
+  const staff = client()
+  {
+    const { error } = await staff.auth.signInWithPassword({
+      email: 'admin@petze.eg',
+      password: 'petze123',
+    })
+    if (error) throw new Error(`admin login: ${error.message}`)
+    pass('login admin@petze.eg (staff)')
+  }
+  const forStaff = await placeRxOrder(jana, janaUid, pharmacy.id, amox, address.id, '4h staff approve')
+  pass('jana Rx order (staff approve attempt)', String(forStaff.orderId))
+  {
+    const { error } = await staff.rpc('review_prescription', {
+      p_prescription_id: forStaff.prescriptionId,
+      p_status: 'approved',
+      p_reason: null,
+    })
+    if (!error) fail('staff approve blocked', 'approve succeeded')
+    else if (!/verified licensed pharmacist/i.test(error.message)) {
+      fail('staff approve blocked', error.message)
+    } else pass('staff approve blocked', error.message)
+  }
+  {
+    const { data, error } = await staff.rpc('review_prescription', {
+      p_prescription_id: forStaff.prescriptionId,
+      p_status: 'rejected',
+      p_reason: 'Staff QA reject',
+    })
+    if (error) fail('staff reject allowed', error.message)
+    else if (data?.status !== 'rejected') fail('staff reject allowed', JSON.stringify(data))
+    else pass('staff reject allowed', data.reject_reason)
+  }
+
   // —— Pharmacists list + license staff-only ——
   {
     const { data: pharms, error } = await vendor

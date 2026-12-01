@@ -303,7 +303,14 @@ export async function requestRecordVerification(recordId, providerId, petId) {
   return row
 }
 
-export { VERIFIED_HISTORY_EDIT_ERROR } from '../services/pets.service.js'
+export async function cancelRecordVerification(recordId, petId) {
+  if (!useLiveBackend()) return { ok: true }
+  const row = await PetsService.cancelRecordVerification(recordId)
+  if (petId) await invalidatePetId(petId)
+  return row
+}
+
+export { VERIFIED_HISTORY_EDIT_ERROR, PENDING_VERIFY_EDIT_ERROR } from '../services/pets.service.js'
 
 export async function addDocument(petId, input) {
   if (!useLiveBackend()) return { ok: true }

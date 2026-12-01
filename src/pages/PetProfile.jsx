@@ -33,6 +33,7 @@ import {
   petQueryKey,
   petRouteId,
   petsQueryKey,
+  cancelRecordVerification,
   requestRecordVerification,
 } from '../data/pets.js'
 import { fetchProviders, providersQueryKey } from '../data/services.js'
@@ -735,7 +736,25 @@ function PetProfile() {
                           ) : (
                             <div className="timeline-verify">
                               {visit.requestedProviderId ? (
-                                <p className="caption muted">Verification requested — waiting on clinic</p>
+                                <>
+                                  <p className="caption muted">Verification requested — waiting on clinic</p>
+                                  {live ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-sm"
+                                      onClick={async () => {
+                                        try {
+                                          await cancelRecordVerification(visit.id, pet.id)
+                                          showToast('Request cancelled')
+                                        } catch (err) {
+                                          showToast(err?.message || 'Could not cancel')
+                                        }
+                                      }}
+                                    >
+                                      Cancel request
+                                    </button>
+                                  ) : null}
+                                </>
                               ) : (
                                 <>
                                   {visit.rejectReason ? (

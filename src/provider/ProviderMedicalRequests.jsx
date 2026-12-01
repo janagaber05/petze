@@ -29,7 +29,7 @@ function ProviderMedicalRequests() {
   })
 
   const verifyMut = useMutation({
-    mutationFn: (id) => verifyMedicalRequest(id, provider.id),
+    mutationFn: (row) => verifyMedicalRequest(row.id, provider.id, row.updatedAt),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: providerMedicalRequestsQueryKey(provider.id),
@@ -120,7 +120,7 @@ function ProviderMedicalRequests() {
                     type="button"
                     className="btn btn-primary"
                     disabled={verifyMut.isPending}
-                    onClick={() => verifyMut.mutate(row.id)}
+                    onClick={() => verifyMut.mutate(row)}
                   >
                     {t('provider.medicalRequests.verify')}
                   </button>

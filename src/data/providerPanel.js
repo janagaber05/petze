@@ -105,9 +105,9 @@ export async function fetchMedicalVerificationRequests(providerId) {
   return list
 }
 
-export async function verifyMedicalRequest(recordId, providerId) {
+export async function verifyMedicalRequest(recordId, providerId, expectedUpdatedAt) {
   if (!useLiveBackend()) return { ok: true }
-  const row = await ProviderPanelService.verifyMedicalRecord(recordId)
+  const row = await ProviderPanelService.verifyMedicalRecord(recordId, expectedUpdatedAt)
   if (providerId) {
     await queryClient.invalidateQueries({ queryKey: providerMedicalRequestsQueryKey(providerId) })
   }

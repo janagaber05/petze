@@ -86,6 +86,7 @@ async function main() {
   if (insErr) throw new Error(`insert history: ${insErr.message}`)
   pass('jana creates unverified medical record', record.id)
 
+  let pendingUpdatedAt = null
   {
     const { data, error } = await jana.rpc('request_record_verification', {
       p_record_id: record.id,
@@ -94,7 +95,44 @@ async function main() {
     if (error) fail('jana request → Paws & Claws', error.message)
     else if (data?.requested_provider_id !== vetPaws.id) {
       fail('jana request → Paws & Claws', JSON.stringify(data))
-    } else pass('jana request → Paws & Claws', vetPaws.slug)
+    } else {
+      pendingUpdatedAt = data.updated_at
+      pass('jana request → Paws & Claws', vetPaws.slug)
+    }
+  }
+
+  // Pending request: content edit blocked; cancel (clear request) allowed
+  {
+    const { error } = await jana
+      .from('pet_medical_history')
+      .update({ note_en: 'tamper while pending' })
+      .eq('id', record.id)
+    if (!error) fail('owner cannot edit while pending', 'update succeeded')
+    else pass('owner cannot edit while pending', error.message)
+  }
+  {
+    const { data, error } = await jana
+      .from('pet_medical_history')
+      .update({
+        requested_provider_id: null,
+        verification_requested_at: null,
+      })
+      .eq('id', record.id)
+      .select('id, requested_provider_id, updated_at')
+      .single()
+    if (error) fail('owner can cancel pending request', error.message)
+    else if (data?.requested_provider_id != null) {
+      fail('owner can cancel pending request', 'still set')
+    } else pass('owner can cancel pending request')
+  }
+  // Re-request for remaining gate tests
+  {
+    const { data, error } = await jana.rpc('request_record_verification', {
+      p_record_id: record.id,
+      p_provider_id: vetPaws.id,
+    })
+    if (error) throw new Error(`re-request: ${error.message}`)
+    pendingUpdatedAt = data.updated_at
   }
 
   // Other clinic owner: fresh auth user (not a vet-paws member)
@@ -146,6 +184,7 @@ async function main() {
 
     const { error: otherVerifyErr } = await other.rpc('verify_medical_record', {
       p_record_id: record.id,
+      p_expected_updated_at: pendingUpdatedAt,
     })
     if (!otherVerifyErr) fail('other clinic verify blocked', 'verify succeeded')
     else pass('other clinic verify blocked', otherVerifyErr.message)
@@ -195,15 +234,29 @@ async function main() {
   {
     const { data, error } = await staff.rpc('verify_medical_record', {
       p_record_id: record.id,
+      p_expected_updated_at: pendingUpdatedAt,
     })
     if (!error && data?.is_verified) fail('clinic staff verify blocked', 'verify succeeded')
     else if (!error) fail('clinic staff verify blocked', 'no error')
     else pass('clinic staff verify blocked', error.message)
   }
 
+  // Stale updated_at must fail before a successful verify
+  {
+    const { error } = await clinic.rpc('verify_medical_record', {
+      p_record_id: record.id,
+      p_expected_updated_at: '2000-01-01T00:00:00Z',
+    })
+    if (!error) fail('verify optimistic lock', 'stale updated_at accepted')
+    else if (!/record changed/i.test(error.message)) {
+      fail('verify optimistic lock', error.message)
+    } else pass('verify optimistic lock', error.message)
+  }
+
   {
     const { data, error } = await clinic.rpc('verify_medical_record', {
       p_record_id: record.id,
+      p_expected_updated_at: pendingUpdatedAt,
     })
     if (error) fail('clinic owner verifies', error.message)
     else if (!data?.is_verified || data.verified_by_provider_id !== vetPaws.id) {

@@ -678,18 +678,21 @@ export async function addMedicalHistory(petIdOrSlug, input) {
 }
 
 export const VERIFIED_HISTORY_EDIT_ERROR = "Verified by vet — can't be edited"
+export const PENDING_VERIFY_EDIT_ERROR =
+  "Verification requested — cancel the request before editing"
 
 export async function updateMedicalHistory(id, patch) {
   const supabase = getSupabase()
   const { data: existing, error: readErr } = await supabase
     .from('pet_medical_history')
-    .select('id, is_verified')
+    .select('id, is_verified, requested_provider_id')
     .eq('id', id)
     .is('deleted_at', null)
     .maybeSingle()
   if (readErr) throw new Error(readErr.message)
   if (!existing) throw new Error('not_found')
   if (existing.is_verified) throw new Error(VERIFIED_HISTORY_EDIT_ERROR)
+  if (existing.requested_provider_id) throw new Error(PENDING_VERIFY_EDIT_ERROR)
 
   const body = {}
   if (patch.type !== undefined) body.record_type = HISTORY_TYPE_DB[patch.type] || patch.type
@@ -726,6 +729,23 @@ export async function requestRecordVerification(recordId, providerId) {
     p_record_id: recordId,
     p_provider_id: providerId,
   })
+  if (error) throw new Error(error.message)
+  return data
+}
+
+export async function cancelRecordVerification(recordId) {
+  const supabase = getSupabase()
+  const { data, error } = await supabase
+    .from('pet_medical_history')
+    .update({
+      requested_provider_id: null,
+      verification_requested_at: null,
+    })
+    .eq('id', recordId)
+    .is('deleted_at', null)
+    .eq('is_verified', false)
+    .select('*')
+    .single()
   if (error) throw new Error(error.message)
   return data
 }

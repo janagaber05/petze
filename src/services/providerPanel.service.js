@@ -857,11 +857,13 @@ export async function uploadVerificationDoc(applicationId, { fileUrl, fileName, 
   return data
 }
 
-export async function verifyMedicalRecord(recordId) {
+export async function verifyMedicalRecord(recordId, expectedUpdatedAt) {
   await requireUserId()
+  if (!expectedUpdatedAt) throw new Error('expected_updated_at_required')
   const supabase = getSupabase()
   const { data, error } = await supabase.rpc('verify_medical_record', {
     p_record_id: recordId,
+    p_expected_updated_at: expectedUpdatedAt,
   })
   if (error) throw new Error(error.message)
   return data
@@ -901,5 +903,6 @@ export async function listVerificationRequests(idOrSlug) {
     vet: row.vet_name || '',
     note: row.note_en || row.note_ar || '',
     requestedAt: row.verification_requested_at || row.created_at,
+    updatedAt: row.updated_at,
   }))
 }

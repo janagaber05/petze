@@ -1,7 +1,11 @@
 /**
  * Shared Order Now bridge: customer app ↔ vendor panel.
  * Vendor panel data is the source of truth; myOrders + vendorLiveOrders stay in sync.
+ * Live mode: place/cancel go through orders.service RPCs.
  */
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as OrdersService from '../services/orders.service.js'
 import { canCustomerPost } from './adminUsers.js'
 import { pushCustomerNotification } from './notifications.js'
 import { addMyOrder, getMyOrder, patchMyOrder, removeMyOrder, subscribeMyOrders } from './myOrders.js'
@@ -338,7 +342,7 @@ export function syncCustomerOrderFromVendor(vendorOrderId) {
 /**
  * Checkout → shared order in myOrders + vendor live queue.
  */
-export function placeSharedOrder({
+export async function placeSharedOrder({
   storeId,
   cart,
   address,
@@ -354,6 +358,42 @@ export function placeSharedOrder({
   prescriptionImage,
 }) {
   if (!canCustomerPost()) return null
+
+  if (useLiveBackend()) {
+    const method =
+      payment?.type === 'wallet'
+        ? 'wallet'
+        : payment?.type === 'card' || payment?.type === 'apple-pay'
+          ? 'card'
+          : 'cash'
+    try {
+      const result = await OrdersService.placeOrder({
+        uiCart: { storeId, items: cart?.items || [], promoCode: promo?.code || cart?.promoCode },
+        addressId: address?.id,
+        paymentMethod: method,
+        fulfillment: timing === 'pickup' ? 'pickup' : 'delivery',
+        promoCode: promo?.code || cart?.promoCode || null,
+        petId: pet?.id || pet?.uuid || null,
+        customerNote: riderNote || null,
+        scheduledFor: null,
+        prescriptionImageUrl:
+          typeof prescriptionImage === 'string' &&
+          (prescriptionImage.startsWith('http') || prescriptionImage.startsWith('/'))
+            ? prescriptionImage
+            : prescriptionImage
+              ? '/photos/clinic1.jpg'
+              : null,
+      })
+      await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+      await queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      await queryClient.invalidateQueries({ queryKey: ['store-cart'] })
+      return result
+    } catch (err) {
+      err.placeFailed = true
+      throw err
+    }
+  }
+
   const store = getCustomerStore(storeId)
   if (!store || !cart?.items?.length) return null
 
@@ -522,7 +562,18 @@ export function placeSharedOrder({
   return { orderId, number, eta: myOrder.eta, vendorOrder, myOrder }
 }
 
-export function cancelCustomerOrder(orderId, reason = 'customer') {
+export async function cancelCustomerOrder(orderId, reason = 'customer') {
+  if (useLiveBackend()) {
+    try {
+      await OrdersService.cancelOrder(orderId, reason)
+      await queryClient.invalidateQueries({ queryKey: ['my-orders'] })
+      await queryClient.invalidateQueries({ queryKey: ['my-order', orderId] })
+      await queryClient.invalidateQueries({ queryKey: ['wallet'] })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err.code || 'too_late' }
+    }
+  }
   const mine = getMyOrder(orderId)
   if (!mine) return null
   if (!['placed', 'scheduled'].includes(mine.status) && mine.vendorStatus !== 'new') {

@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import BottomSheet from '../components/BottomSheet.jsx'
 import {
   BackIcon,
@@ -21,7 +23,7 @@ import {
   setStoreCart,
   subscribeStoreCart,
 } from '../data/storeCart.js'
-import { getStore, getStoreReviews } from '../data/stores.js'
+import { fetchStore, getStore, getStoreReviews, storeQueryKey } from '../data/stores.js'
 import { subscribeReviews } from '../data/reviews.js'
 import { getActiveVendorOfferLabels, getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import '../data/orderBridge.js'
@@ -38,6 +40,12 @@ function lineKey(productId, options) {
 
 function defaultOptions(item) {
   if (!item) return {}
+  if (item.liveOptions) {
+    const opts = {}
+    if (item.portions?.length) opts.portion = item.portions[0].id
+    if (item.weights?.length) opts.weight = item.weights[0].id
+    return opts
+  }
   if (item.optionType === 'kitchen') {
     return {
       petSize: item.petSizes?.[0] || 'Medium',
@@ -53,11 +61,12 @@ function defaultOptions(item) {
 function unitPrice(item, options) {
   if (!item) return 0
   let price = item.price
-  if (item.optionType === 'kitchen') {
-    const portion = item.portions?.find((p) => p.id === options.portion)
+  if (item.portions?.length && options.portion) {
+    const portion = item.portions.find((p) => p.id === options.portion)
     price += portion?.priceDelta || 0
-  } else {
-    const weight = item.weights?.find((w) => w.id === options.weight)
+  }
+  if (item.weights?.length && options.weight) {
+    const weight = item.weights.find((w) => w.id === options.weight)
     price += weight?.priceDelta || 0
   }
   return price
@@ -132,18 +141,25 @@ function Store() {
   const { showToast } = useToast()
   const loc = useLocale()
   const { t, tOr, locale } = loc
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeReviews, () => 0, () => 0)
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
   const money = (amount) => formatMoney(amount, locale)
   const productName = (item) => (locale === 'ar' && item.nameAr ? item.nameAr : item.name)
-  const store = getStore(storeId)
+  const storeQuery = useQuery({
+    queryKey: storeQueryKey(storeId),
+    queryFn: () => fetchStore(storeId, locale),
+    enabled: live && Boolean(storeId),
+  })
+  const store = live ? storeQuery.data : getStore(storeId)
   const storeReviews = store ? getStoreReviews(store.id) : []
   const offers = useMemo(() => {
     if (!store) return []
+    if (live) return store.offers || []
     const fromPromos = getActiveVendorOfferLabels(store.id, locale)
     if (fromPromos.length) return fromPromos
     return store.offers || []
-  }, [store, locale])
+  }, [store, locale, live])
 
   async function shareStore() {
     const result = await shareContent({ title: store?.name, text: t('placeDetail.shareText', { name: store?.name }), url: window.location.href })
@@ -171,7 +187,6 @@ function Store() {
   const scrollingTo = useRef(false)
 
   useEffect(() => {
-    setLoading(true)
     setFulfillment('delivery')
     setSaved(false)
     setActiveTab('popular')
@@ -180,9 +195,18 @@ function Store() {
     setProductSheet(null)
     setNewCartSheet(false)
     setPendingAdd(null)
+    if (live) {
+      setLoading(Boolean(storeQuery.isLoading && !storeQuery.data))
+      return undefined
+    }
+    setLoading(true)
     const timer = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(timer)
-  }, [storeId])
+  }, [storeId, live, storeQuery.isLoading, storeQuery.data])
+
+  useEffect(() => {
+    if (live) setLoading(Boolean(storeQuery.isLoading && !storeQuery.data))
+  }, [live, storeQuery.isLoading, storeQuery.data])
 
   useEffect(() => {
     if (!tabsSentinel.current) return undefined
@@ -245,12 +269,12 @@ function Store() {
       .filter((section) => section.items.length > 0)
   }, [store, query])
 
-  if (!store) {
-    return <Navigate to="/order-now" replace />
+  if (loading || (live && storeQuery.isLoading && !store)) {
+    return <StoreSkeleton />
   }
 
-  if (loading) {
-    return <StoreSkeleton />
+  if (!store) {
+    return <Navigate to="/order-now" replace />
   }
 
   function goBack() {
@@ -318,15 +342,17 @@ function Store() {
         items.push({
           key,
           productId: item.id,
+          productUuid: item.uuid || null,
           name: productName(item),
           image: item.image,
           options,
           note,
           qty,
           unitPrice: price,
+          requiresPrescription: Boolean(item.requiresPrescription),
         })
       }
-      return { ...prev, storeId: store.id, items }
+      return { ...prev, storeId: store.id, storeUuid: store.uuid || prev.storeUuid || null, items }
     })
     setProductSheet(null)
     setPendingAdd(null)
@@ -753,7 +779,28 @@ function Store() {
               {productSheet.oldPrice ? <s>{money(productSheet.oldPrice)}</s> : null}
             </p>
 
-            {productSheet.optionType === 'kitchen' ? (
+            {productSheet.liveOptions ? (
+              <>
+                {productSheet.portions?.length ? (
+                  <OptionChips
+                    label={t('store.portion')}
+                    value={sheetOptions.portion}
+                    options={productSheet.portions}
+                    disabled={!store.open}
+                    onChange={(portion) => setSheetOptions((prev) => ({ ...prev, portion }))}
+                  />
+                ) : null}
+                {productSheet.weights?.length ? (
+                  <OptionChips
+                    label={t('store.sizeWeight')}
+                    value={sheetOptions.weight}
+                    options={productSheet.weights}
+                    disabled={!store.open}
+                    onChange={(weight) => setSheetOptions((prev) => ({ ...prev, weight }))}
+                  />
+                ) : null}
+              </>
+            ) : productSheet.optionType === 'kitchen' ? (
               <>
                 <OptionChips
                   label={t('store.petSize')}
@@ -882,17 +929,20 @@ function Store() {
               const price = unitPrice(item, options)
               setStoreCart({
                 storeId: store.id,
+                storeUuid: store.uuid || null,
                 promoCode: null,
                 items: [
                   {
                     key: lineKey(item.id, options),
                     productId: item.id,
+                    productUuid: item.uuid || null,
                     name: productName(item),
                     image: item.image,
                     options,
                     note,
                     qty,
                     unitPrice: price,
+                    requiresPrescription: Boolean(item.requiresPrescription),
                   },
                 ],
               })

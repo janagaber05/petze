@@ -14,6 +14,9 @@ import {
 } from '../components/Icons.jsx'
 import {
   addressLabels,
+  addressesQueryKey,
+  fetchCheckoutAddresses,
+  fetchCheckoutPaymentMethods,
   getCheckoutAddresses,
   getCheckoutPaymentMethods,
   getScheduleDays,
@@ -23,6 +26,8 @@ import CustomerRestrictedNotice from '../components/CustomerRestrictedNotice.jsx
 import { useLocale } from '../context/LocaleContext.jsx'
 import { formatArea } from '../utils/areas.js'
 import { canCustomerPost } from '../data/adminUsers.js'
+import { useLiveBackend } from '../lib/env.js'
+import { fetchStore, getStore, storeQueryKey } from '../data/stores.js'
 
 function checkoutAddressLine(entry, locale, tOr) {
   if (!entry) return ''
@@ -45,11 +50,12 @@ import {
   cartTotals,
   clearStoreCart,
   getStoreCart,
+  previewCartPromo,
   subscribeStoreCart,
 } from '../data/storeCart.js'
 import { getServiceFeeEgp } from '../data/adminFinance.js'
 import { validatePlatformPromo } from '../data/adminCms.js'
-import { formatProductOptions, getStore, getStoreProduct } from '../data/stores.js'
+import { formatProductOptions, getStoreProduct } from '../data/stores.js'
 import { validateCartPromoCode } from '../data/vendor.js'
 import SubHeader from '../components/SubHeader.jsx'
 import './Checkout.css'
@@ -63,14 +69,32 @@ function allowsContactless(method) {
 function Checkout() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const cart = useSyncExternalStore(subscribeStoreCart, getStoreCart, getStoreCart)
-  const addresses = useSyncExternalStore(subscribeProfile, getCheckoutAddresses, getCheckoutAddresses)
-  const payments = useSyncExternalStore(
+  const mockAddresses = useSyncExternalStore(subscribeProfile, getCheckoutAddresses, getCheckoutAddresses)
+  const mockPayments = useSyncExternalStore(
     subscribeProfile,
     getCheckoutPaymentMethods,
     getCheckoutPaymentMethods,
   )
-  const store = cart.storeId ? getStore(cart.storeId) : null
+  const addressesQuery = useQuery({
+    queryKey: addressesQueryKey,
+    queryFn: fetchCheckoutAddresses,
+    enabled: live,
+  })
+  const paymentsQuery = useQuery({
+    queryKey: ['checkout-payments'],
+    queryFn: fetchCheckoutPaymentMethods,
+    enabled: live,
+  })
+  const storeQuery = useQuery({
+    queryKey: storeQueryKey(cart.storeId),
+    queryFn: () => fetchStore(cart.storeId, locale),
+    enabled: live && Boolean(cart.storeId),
+  })
+  const addresses = live ? addressesQuery.data || [] : mockAddresses
+  const payments = live ? paymentsQuery.data || [] : mockPayments
+  const store = cart.storeId ? (live ? storeQuery.data : getStore(cart.storeId)) : null
   const petsQuery = useQuery({
     queryKey: petsQueryKey,
     queryFn: () => fetchPetSummaries(locale),
@@ -78,10 +102,17 @@ function Checkout() {
   })
   const pets = petsQuery.data || []
 
-  const [addressId, setAddressId] = useState(() => getCheckoutAddresses()[0]?.id || null)
-  const [paymentId, setPaymentId] = useState(
-    () => getCheckoutPaymentMethods().find((item) => item.type === 'cash')?.id || 'cash',
-  )
+  const [addressId, setAddressId] = useState(null)
+  const [paymentId, setPaymentId] = useState('cash')
+
+  useEffect(() => {
+    if (!addressId && addresses[0]?.id) setAddressId(addresses[0].id)
+  }, [addresses, addressId])
+  useEffect(() => {
+    if (!payments.find((p) => p.id === paymentId) && payments[0]) {
+      setPaymentId(payments.find((p) => p.type === 'cash')?.id || payments[0].id)
+    }
+  }, [payments, paymentId])
   const [timing, setTiming] = useState('now')
   const [scheduleDay, setScheduleDay] = useState(scheduleDays[0]?.id || null)
   const [scheduleSlot, setScheduleSlot] = useState(scheduleSlots[4]?.id || null)
@@ -133,28 +164,58 @@ function Checkout() {
   const needsRx = cartLines.some((line) => line.requiresPrescription)
 
   const { itemCount, subtotal } = useMemo(() => cartTotals(cart), [cart])
+  const promoQuery = useQuery({
+    queryKey: ['checkout-promo-preview', cart.promoCode, store?.uuid || store?.id, subtotal],
+    queryFn: () =>
+      previewCartPromo(cart.promoCode, {
+        storeId: store?.uuid || store?.id,
+        subtotal,
+      }),
+    enabled: live && Boolean(cart.promoCode) && Boolean(store?.id),
+  })
   const promo = useMemo(() => {
     if (!cart.promoCode) return null
+    if (live) {
+      const preview = promoQuery.data
+      if (!preview?.ok) return null
+      return {
+        code: preview.code,
+        type: preview.type,
+        value: preview.value,
+        maxDiscount: preview.maxDiscount,
+        freeDelivery: preview.freeDelivery,
+        discountType: preview.discountType,
+        discountEgp: preview.discountEgp,
+        source: 'live',
+      }
+    }
     if (store?.id) {
       const vendor = validateCartPromoCode(store.id, cart.promoCode, subtotal)
       if (vendor.ok) return vendor.promo
     }
     const platform = validatePlatformPromo(cart.promoCode, subtotal, { storeId: store?.id })
     return platform.ok ? platform.promo : null
-  }, [cart.promoCode, store?.id, subtotal])
+  }, [cart.promoCode, store?.id, subtotal, live, promoQuery.data])
   const deliveryFee = store?.deliveryFeeEgp || 0
-  const serviceFee = itemCount > 0 ? getServiceFeeEgp() : 0
+  const serviceFee = live ? 0 : itemCount > 0 ? getServiceFeeEgp() : 0
   const discount = useMemo(() => {
     if (!promo || subtotal <= 0) return 0
+    if (promo.source === 'live' && promo.discountEgp != null && !promo.freeDelivery) {
+      return promo.discountEgp
+    }
     let amount =
       promo.type === 'percent' ? Math.round((subtotal * promo.value) / 100) : Math.min(subtotal, promo.value)
     if (promo.maxDiscount != null) amount = Math.min(amount, promo.maxDiscount)
+    if (promo.freeDelivery || promo.discountType === 'free_delivery') {
+      return deliveryFee
+    }
     return amount
-  }, [promo, subtotal])
+  }, [promo, subtotal, deliveryFee])
   const total = Math.max(0, subtotal + deliveryFee + serviceFee - discount)
-  const outOfZone =
-    Boolean(address?.outOfZone) ||
-    (store && address ? !isAddressInDeliveryArea(store.id, address) : false)
+  const outOfZone = live
+    ? Boolean(address?.outOfZone)
+    : Boolean(address?.outOfZone) ||
+      (store && address ? !isAddressInDeliveryArea(store.id, address) : false)
   const paymentOk = !contactless || allowsContactless(payment)
   const rxOk = !needsRx || (Boolean(rxImage) && Boolean(rxPetId || pets?.[0]))
   const closedBlocksNow = Boolean(store?.tempClosed || !store?.open) && timing !== 'schedule'
@@ -250,7 +311,7 @@ function Checkout() {
     setCardCvv('')
   }
 
-  function placeOrder() {
+  async function placeOrder() {
     if (!canPlace || !canCustomerPost()) return
     if (payment?.type === 'wallet' && total > (payment.balance || 0)) {
       showToast(t('checkout.paymentFailedWallet'))
@@ -258,9 +319,9 @@ function Checkout() {
     }
 
     setPlacing(true)
-    window.setTimeout(() => {
+    try {
       const pet = pets?.find((p) => p.id === rxPetId) || pets?.[0] || null
-      const result = placeSharedOrder({
+      const result = await placeSharedOrder({
         storeId: store.id,
         cart: { ...cart, items: cartLines },
         address,
@@ -271,25 +332,52 @@ function Checkout() {
         contactless,
         riderNote: '',
         pet: pet
-          ? { name: pet.name, species: pet.species || pet.type || 'Dog', weightKg: pet.weightKg || 0 }
+          ? {
+              id: pet.id || pet.uuid,
+              name: pet.name,
+              species: pet.species || pet.type || 'Dog',
+              weightKg: pet.weightKg || 0,
+            }
           : null,
-        promo,
+        promo: promo ? { ...promo, code: promo.code || cart.promoCode } : cart.promoCode
+          ? { code: cart.promoCode }
+          : null,
         totals: { subtotal, deliveryFee, serviceFee, discount, total },
         prescriptionImage: rxImage,
       })
       clearStoreCart()
-      setPlacing(false)
       if (!result) {
         showToast(t('checkout.placeFailed'))
         return
       }
+      const serverTotal = result.totals?.total
       setSuccess({
         orderId: result.orderId,
         number: result.number || result.orderId,
         eta: result.eta,
         needsRx,
+        total: serverTotal != null ? serverTotal : total,
       })
-    }, 600)
+    } catch (err) {
+      const code = err?.code || ''
+      const msg =
+        code === 'store_closed'
+          ? t('checkout.storeClosed') || 'Store is closed'
+          : code === 'below_minimum'
+            ? t('checkout.belowMin') || 'Below minimum order'
+            : code === 'out_of_zone'
+              ? t('checkout.outOfZone') || 'Address out of delivery zone'
+              : code === 'promo_invalid'
+                ? t('checkout.promoInvalid') || 'Promo code is invalid'
+                : code === 'insufficient_wallet'
+                  ? t('checkout.paymentFailedWallet')
+                  : code === 'out_of_stock'
+                    ? t('checkout.outOfStock') || 'An item is out of stock'
+                    : err?.message || t('checkout.placeFailed')
+      showToast(msg)
+    } finally {
+      setPlacing(false)
+    }
   }
 
   if (success) {

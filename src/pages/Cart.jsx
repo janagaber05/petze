@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -12,11 +13,13 @@ import {
   VerifiedIcon,
 } from '../components/Icons.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { getPetSummaries } from '../data/pets.js'
 import {
   cartTotals,
   clearStoreCart,
   getStoreCart,
+  previewCartPromo,
   removeCartLine,
   setCartPromo,
   setStoreCart,
@@ -26,10 +29,12 @@ import {
 import { getServiceFeeEgp } from '../data/adminFinance.js'
 import { validatePlatformPromo } from '../data/adminCms.js'
 import {
+  fetchStore,
   formatProductOptions,
   getStore,
   getStoreProduct,
   getStoreSuggestions,
+  storeQueryKey,
 } from '../data/stores.js'
 import { getVendorRevision, subscribeVendor, validateCartPromoCode } from '../data/vendor.js'
 import '../data/orderBridge.js'
@@ -177,9 +182,15 @@ function CartRow({ line, product, onBump, onRemove }) {
 function Cart() {
   const navigate = useNavigate()
   const { t, locale } = useLocale()
+  const live = useLiveBackend()
   const cart = useSyncExternalStore(subscribeStoreCart, getStoreCart, getStoreCart)
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)
-  const store = cart.storeId ? getStore(cart.storeId) : null
+  const storeQuery = useQuery({
+    queryKey: storeQueryKey(cart.storeId),
+    queryFn: () => fetchStore(cart.storeId, locale),
+    enabled: live && Boolean(cart.storeId),
+  })
+  const store = cart.storeId ? (live ? storeQuery.data : getStore(cart.storeId)) : null
 
   const [petId, setPetId] = useState(pets[0]?.id || null)
   const [promoDraft, setPromoDraft] = useState('')
@@ -190,8 +201,33 @@ function Cart() {
   const [feeInfo, setFeeInfo] = useState(false)
 
   const { itemCount, subtotal } = useMemo(() => cartTotals(cart), [cart])
+  const promoQuery = useQuery({
+    queryKey: ['cart-promo-preview', cart.promoCode, store?.uuid || store?.id, subtotal],
+    queryFn: () =>
+      previewCartPromo(cart.promoCode, {
+        storeId: store?.uuid || store?.id,
+        subtotal,
+      }),
+    enabled: live && Boolean(cart.promoCode) && Boolean(store?.id),
+  })
   const promo = useMemo(() => {
     if (!cart.promoCode) return null
+    if (live) {
+      const preview = promoQuery.data
+      if (!preview?.ok) return null
+      return {
+        code: preview.code,
+        label: `${preview.code} · −${preview.discountEgp || preview.value}${
+          preview.type === 'percent' ? '%' : ' EGP'
+        }`,
+        type: preview.type,
+        value: preview.value,
+        maxDiscount: preview.maxDiscount,
+        freeDelivery: preview.freeDelivery,
+        discountType: preview.discountType,
+        source: 'live',
+      }
+    }
     if (store?.id) {
       const vendor = validateCartPromoCode(store.id, cart.promoCode, subtotal)
       if (vendor.ok) return { ...vendor.promo, source: 'vendor' }
@@ -199,16 +235,22 @@ function Cart() {
     const platform = validatePlatformPromo(cart.promoCode, subtotal, { storeId: store?.id })
     if (platform.ok) return platform.promo
     return null
-  }, [cart.promoCode, store?.id, subtotal])
+  }, [cart.promoCode, store?.id, subtotal, live, promoQuery.data])
   const deliveryFee = store?.deliveryFeeEgp || 0
-  const serviceFee = itemCount > 0 ? getServiceFeeEgp() : 0
+  const serviceFee = live ? 0 : itemCount > 0 ? getServiceFeeEgp() : 0
   const discount = useMemo(() => {
     if (!promo || subtotal <= 0) return 0
+    if (promo.source === 'live' && promoQuery.data?.discountEgp != null && !promo.freeDelivery) {
+      return promoQuery.data.discountEgp
+    }
     let amount =
       promo.type === 'percent' ? Math.round((subtotal * promo.value) / 100) : Math.min(subtotal, promo.value)
     if (promo.maxDiscount != null) amount = Math.min(amount, promo.maxDiscount)
+    if (promo.freeDelivery || promo.discountType === 'free_delivery') {
+      return deliveryFee
+    }
     return amount
-  }, [promo, subtotal])
+  }, [promo, subtotal, deliveryFee, promoQuery.data])
   const total = Math.max(0, subtotal + deliveryFee + serviceFee - discount)
   const minOrder = store?.minOrder || 0
   const belowMin = itemCount > 0 && subtotal < minOrder
@@ -261,8 +303,30 @@ function Cart() {
     }))
   }
 
-  function applyPromo() {
+  async function applyPromo() {
     const code = promoDraft.trim().toUpperCase()
+    if (live) {
+      const preview = await previewCartPromo(code, {
+        storeId: store?.uuid || store?.id,
+        subtotal,
+      })
+      if (!preview?.ok) {
+        const err = String(preview?.error || '')
+        setPromoError(
+          /min order/i.test(err)
+            ? t('cart.promoMin', { amount: formatMoney(150, locale) })
+            : /expired/i.test(err)
+              ? t('cart.promoInactive')
+              : t('cart.promoNotFound'),
+        )
+        return
+      }
+      setCartPromo(preview.code)
+      setPromoError('')
+      setPromoSheet(false)
+      setPromoDraft('')
+      return
+    }
     if (store?.id) {
       const result = validateCartPromoCode(store.id, code, subtotal)
       if (result.ok) {

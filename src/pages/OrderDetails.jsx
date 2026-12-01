@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -7,9 +8,12 @@ import {
   StarIcon,
   VerifiedIcon,
 } from '../components/Icons.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
   buildReorderCart,
+  fetchMyOrder,
   getMyOrder,
+  myOrderQueryKey,
   orderHelpTopics,
   rateMyOrder,
   subscribeMyOrders,
@@ -21,11 +25,18 @@ import './OrderDetails.css'
 function OrderDetails() {
   const { orderId } = useParams()
   const navigate = useNavigate()
-  const order = useSyncExternalStore(
+  const live = useLiveBackend()
+  const mockOrder = useSyncExternalStore(
     subscribeMyOrders,
     () => getMyOrder(orderId),
     () => getMyOrder(orderId),
   )
+  const orderQuery = useQuery({
+    queryKey: myOrderQueryKey(orderId),
+    queryFn: () => fetchMyOrder(orderId),
+    enabled: live && Boolean(orderId),
+  })
+  const order = live ? orderQuery.data || mockOrder : mockOrder
   const [helpOpen, setHelpOpen] = useState(false)
   const [rateOpen, setRateOpen] = useState(false)
   const [stars, setStars] = useState(5)
@@ -40,7 +51,19 @@ function OrderDetails() {
     return 'info'
   }, [order])
 
-  if (!order) return <Navigate to="/orders" replace />
+  if (live && orderQuery.isLoading && !order) {
+    return (
+      <div className="od-page">
+        <SubHeader title="Order details" onBack={() => navigate(-1)} />
+        <div className="od-block card">
+          <span className="skeleton" style={{ display: 'block', height: 72 }} />
+        </div>
+      </div>
+    )
+  }
+
+  if (!order && !(live && orderQuery.isLoading)) return <Navigate to="/orders" replace />
+  if (!order) return null
 
   function goBack() {
     if (window.history.length > 1) navigate(-1)
@@ -94,6 +117,25 @@ function OrderDetails() {
           {order.placedAt} · #{String(order.number || order.id || '').replace(/^#/, '')}
         </p>
       </section>
+
+      {Array.isArray(order.history) && order.history.length ? (
+        <section className="od-block card">
+          <h2>Status history</h2>
+          <ul className="od-items">
+            {order.history.map((entry) => (
+              <li key={entry.id}>
+                <div>
+                  <strong>{entry.to || entry.from}</strong>
+                  {entry.note ? <span className="caption">{entry.note}</span> : null}
+                </div>
+                <span className="caption">
+                  {entry.at ? new Date(entry.at).toLocaleString('en-EG') : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="od-block card">
         <Link to={`/orders/store/${order.storeId}`} className="od-store">

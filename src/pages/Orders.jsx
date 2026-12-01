@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
+import { useLiveBackend } from '../lib/env.js'
 import LocationSheet from '../components/LocationSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
@@ -27,8 +29,14 @@ import {
   promos,
   reorderItems,
 } from '../data/orders.js'
-import { getOrderNowStores } from '../data/orderNowStores.js'
-import { getActiveOrders, subscribeMyOrders } from '../data/myOrders.js'
+import { fetchOrderNowStores, getOrderNowStores } from '../data/orderNowStores.js'
+import { storesQueryKey } from '../data/stores.js'
+import {
+  fetchMyOrders,
+  getActiveOrders,
+  myOrdersQueryKey,
+  subscribeMyOrders,
+} from '../data/myOrders.js'
 import {
   cartTotals,
   getStoreCart,
@@ -48,12 +56,27 @@ const categoryIcons = {
 
 function Orders() {
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   const cart = useSyncExternalStore(subscribeStoreCart, getStoreCart, getStoreCart)
   useSyncExternalStore(subscribeMyOrders, () => getActiveOrders().length, () => getActiveOrders().length)
   const { itemCount, subtotal } = useMemo(() => cartTotals(cart), [cart])
-  const activeOrder = getActiveOrders()[0] || null
   const area = useSyncExternalStore(subscribeLocation, getSelectedArea, getSelectedArea)
-  const stores = useMemo(() => getOrderNowStores({ area: area?.name || area }), [area])
+  const storesQuery = useQuery({
+    queryKey: storesQueryKey({ locale, area: area?.name || area }),
+    queryFn: () => fetchOrderNowStores({ area: area?.name || area, locale }),
+    enabled: live,
+  })
+  const ordersQuery = useQuery({
+    queryKey: myOrdersQueryKey,
+    queryFn: () => fetchMyOrders(locale),
+    enabled: live,
+  })
+  const stores = live
+    ? storesQuery.data || []
+    : getOrderNowStores({ area: area?.name || area })
+  const activeOrder = live
+    ? (ordersQuery.data || []).find((o) => o.tab === 'active') || null
+    : getActiveOrders()[0] || null
   const [locOpen, setLocOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState(null)
@@ -65,9 +88,13 @@ function Orders() {
   const promoLock = useRef(false)
 
   useEffect(() => {
+    if (live) {
+      setLoading(Boolean(storesQuery.isLoading && !storesQuery.data))
+      return undefined
+    }
     const timer = window.setTimeout(() => setLoading(false), 700)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [live, storesQuery.isLoading, storesQuery.data])
 
   useEffect(() => {
     const timer = window.setInterval(() => {

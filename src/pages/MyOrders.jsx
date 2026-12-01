@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -7,11 +8,14 @@ import {
   VerifiedIcon,
 } from '../components/Icons.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import {
+  fetchMyOrders,
   getActiveOrders,
   getMyOrders,
   getPastOrders,
   buildReorderCart,
+  myOrdersQueryKey,
   subscribeMyOrders,
 } from '../data/myOrders.js'
 import { setStoreCart } from '../data/storeCart.js'
@@ -55,7 +59,13 @@ function MyOrdersSkeleton() {
 function MyOrders() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
+  const live = useLiveBackend()
   useSyncExternalStore(subscribeMyOrders, getSnapshot, getSnapshot)
+  const ordersQuery = useQuery({
+    queryKey: myOrdersQueryKey,
+    queryFn: () => fetchMyOrders(locale),
+    enabled: live,
+  })
   const [tab, setTab] = useState('active')
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -66,13 +76,22 @@ function MyOrders() {
   const pullRef = useRef(null)
 
   useEffect(() => {
+    if (live) {
+      setLoading(Boolean(ordersQuery.isLoading && !ordersQuery.data))
+      return undefined
+    }
     const timer = window.setTimeout(() => setLoading(false), 450)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [live, ordersQuery.isLoading, ordersQuery.data])
 
-  const active = getActiveOrders()
+  const liveOrders = ordersQuery.data || []
+  const active = live
+    ? liveOrders.filter((o) => o.tab === 'active')
+    : getActiveOrders()
   const past = useMemo(() => {
-    const list = getPastOrders()
+    const list = live
+      ? liveOrders.filter((o) => o.tab === 'past')
+      : getPastOrders()
     const q = query.trim().toLowerCase()
     if (!q) return list
     return list.filter(
@@ -80,7 +99,7 @@ function MyOrders() {
         order.storeName.toLowerCase().includes(q) ||
         order.items.some((item) => item.name.toLowerCase().includes(q)),
     )
-  }, [query])
+  }, [query, live, liveOrders])
 
   function goBack() {
     if (window.history.length > 1) navigate(-1)
@@ -89,6 +108,10 @@ function MyOrders() {
 
   function refresh() {
     setRefreshing(true)
+    if (live) {
+      ordersQuery.refetch().finally(() => setRefreshing(false))
+      return
+    }
     window.setTimeout(() => setRefreshing(false), 650)
   }
 

@@ -1,4 +1,45 @@
 import { DEMO_STORAGE_KEYS, loadDemo, registerDemoReload, saveDemo } from './demoPersist.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as OrdersService from '../services/orders.service.js'
+
+export const myOrdersQueryKey = ['my-orders']
+export const myOrderQueryKey = (id) => ['my-order', id]
+
+export async function fetchMyOrders(locale = 'en') {
+  if (!useLiveBackend()) return getMyOrders()
+  return OrdersService.listMyOrders({ locale })
+}
+
+export async function fetchMyOrder(id, locale = 'en') {
+  if (!useLiveBackend()) return getMyOrder(id)
+  const detail = await OrdersService.getOrderDetail(id, { locale })
+  if (detail) return detail
+  return OrdersService.getMyOrder(id, { locale })
+}
+
+export async function cancelMyOrder(id, reason) {
+  if (!useLiveBackend()) {
+    const mine = getMyOrder(id)
+    if (!mine) return null
+    if (!['placed', 'scheduled'].includes(mine.status)) {
+      return { ok: false, error: 'too_late' }
+    }
+    patchMyOrder(id, {
+      tab: 'past',
+      status: 'cancelled',
+      statusLabel: 'Cancelled',
+      cancelReason: reason,
+      progress: 0,
+      eta: null,
+    })
+    return { ok: true }
+  }
+  await OrdersService.cancelOrder(id, reason)
+  await queryClient.invalidateQueries({ queryKey: myOrdersQueryKey })
+  await queryClient.invalidateQueries({ queryKey: myOrderQueryKey(id) })
+  return { ok: true }
+}
 
 const listeners = new Set()
 
@@ -411,7 +452,12 @@ export function subscribeMyOrders(listener) {
   return () => listeners.delete(listener)
 }
 
+const EMPTY_ORDERS = []
+
 export function getMyOrders() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(myOrdersQueryKey) || EMPTY_ORDERS
+  }
   return orders
 }
 
@@ -421,13 +467,16 @@ function normalizeOrderId(id) {
 
 export function getMyOrder(id) {
   const raw = normalizeOrderId(id)
+  const list = getMyOrders()
   return (
-    orders.find(
+    list.find(
       (item) =>
         item.id === id ||
         normalizeOrderId(item.id) === raw ||
         normalizeOrderId(item.number) === raw,
-    ) || null
+    ) ||
+    (useLiveBackend() ? queryClient.getQueryData(myOrderQueryKey(id)) : null) ||
+    null
   )
 }
 
@@ -438,11 +487,11 @@ registerDemoReload(DEMO_STORAGE_KEYS.myOrders, (data) => {
 })
 
 export function getActiveOrders() {
-  return orders.filter((item) => item.tab === 'active')
+  return getMyOrders().filter((item) => item.tab === 'active')
 }
 
 export function getPastOrders() {
-  return orders.filter((item) => item.tab === 'past')
+  return getMyOrders().filter((item) => item.tab === 'past')
 }
 
 export function rateMyOrder(id, rating) {

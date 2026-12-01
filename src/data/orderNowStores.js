@@ -1,6 +1,44 @@
 /** Order Now browse cards built from vendor-backed getStore(). */
 import { getFeaturedStoreIds, isVendorBadgeVerified, isVendorSuspended } from './adminModeration.js'
-import { getStore } from './stores.js'
+import { fetchStores, getStore, storesQueryKey } from './stores.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+
+export async function fetchOrderNowStores({ area, locale = 'en' } = {}) {
+  if (!useLiveBackend()) return getOrderNowStores({ area })
+  const list = await StoresList(locale)
+  return list
+    .filter((s) => s.kind !== 'kennel')
+    .map((store) => ({
+      id: store.id,
+      name: store.name,
+      verified: store.verified,
+      categoryId: store.categoryId,
+      category: store.category,
+      specialty: store.specialty,
+      rating: store.rating,
+      reviews: store.reviews,
+      eta: store.eta,
+      deliveryFee: store.deliveryFee,
+      tag: store.open ? store.tag : null,
+      tagTone: store.tagTone,
+      cover: store.cover,
+      logo: store.logo,
+      open: store.open,
+      opensAt: store.closedBanner || store.opensAt,
+      busy: store.busy,
+      tempClosed: store.tempClosed,
+      featured: false,
+    }))
+}
+
+async function StoresList(locale) {
+  const cached = queryClient.getQueryData(storesQueryKey({ locale }))
+  if (cached) return cached
+  const list = await fetchStores(locale)
+  queryClient.setQueryData(storesQueryKey({ locale }), list)
+  return list
+}
 
 const BROWSE_IDS = [
   'paws-kitchen',
@@ -32,6 +70,35 @@ export function orderNowVendorKind(storeId) {
 }
 
 export function getOrderNowStores({ area } = {}) {
+  if (useLiveBackend()) {
+    const cached =
+      queryClient.getQueryData(storesQueryKey({})) ||
+      queryClient.getQueryData(storesQueryKey({ locale: 'en' })) ||
+      []
+    return cached
+      .filter((s) => s.kind !== 'kennel')
+      .map((store) => ({
+        id: store.id,
+        name: store.name,
+        verified: store.verified,
+        categoryId: store.categoryId,
+        category: store.category,
+        specialty: store.specialty,
+        rating: store.rating,
+        reviews: store.reviews,
+        eta: store.eta,
+        deliveryFee: store.deliveryFee,
+        tag: store.open ? store.tag : null,
+        tagTone: store.tagTone,
+        cover: store.cover,
+        logo: store.logo,
+        open: store.open,
+        opensAt: store.closedBanner || store.opensAt,
+        busy: store.busy,
+        tempClosed: store.tempClosed,
+        featured: false,
+      }))
+  }
   const featured = new Set(getFeaturedStoreIds())
   return BROWSE_IDS.map((id) => {
     const store = getStore(id)

@@ -1,5 +1,18 @@
+import { useLiveBackend } from '../lib/env.js'
+import * as CartService from '../services/cart.service.js'
+
 const STORAGE_KEY = 'petze.storeCart'
 const listeners = new Set()
+
+export async function previewCartPromo(code, { storeId, subtotal } = {}) {
+  if (!useLiveBackend()) return null
+  return CartService.previewPromo(code, { storeId, subtotalEgp: subtotal })
+}
+
+export async function syncLiveCart(uiCart) {
+  if (!useLiveBackend()) return uiCart
+  return CartService.syncCart(uiCart)
+}
 
 function readCart() {
   try {

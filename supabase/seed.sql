@@ -733,14 +733,26 @@ values
    seed.seed_uuid('product:nile-pharmacy:np-ear'), 'EAR-2608', 25, '2027-06-30');
 
 -- Platform promo (referenced by the "Free delivery weekend" broadcast)
+-- is_public=true → label appears on promotions_public_v; code stays private
 insert into public.promotions (
   id, scope, code, name_en, name_ar, offer_label_en, offer_label_ar, discount_type,
-  discount_value, min_order_amount, applies_to, usage_limit, starts_at, ends_at
+  discount_value, min_order_amount, applies_to, usage_limit, starts_at, ends_at, is_public
 )
 values (
   seed.seed_uuid('promo:PETZE30'), 'platform', 'PETZE30', 'Weekend offer', 'عرض نهاية الأسبوع',
   '30 EGP off orders above 150 EGP', 'خصم 30 ج.م على الطلبات فوق 150 ج.م', 'fixed',
-  3000, 15000, 'all', 1000, now() - interval '3 days', now() + interval '60 days'
+  3000, 15000, 'all', 1000, now() - interval '3 days', now() + interval '60 days', true
+);
+
+-- Expired platform promo (for preview_promo / checkout negative tests)
+insert into public.promotions (
+  id, scope, code, name_en, name_ar, offer_label_en, offer_label_ar, discount_type,
+  discount_value, min_order_amount, applies_to, usage_limit, starts_at, ends_at, is_public
+)
+values (
+  seed.seed_uuid('promo:OLD10'), 'platform', 'OLD10', 'Expired offer', 'عرض منتهي',
+  '10 EGP off (expired)', 'خصم 10 ج.م (منتهي)', 'fixed',
+  1000, 0, 'all', 1000, now() - interval '60 days', now() - interval '7 days', false
 );
 
 -- Platform fees: service 5 EGP, default delivery 15 EGP, commission % by store type

@@ -1,4 +1,22 @@
 import { getReviewsFor } from './reviews.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as StoresService from '../services/stores.service.js'
+
+export const storesQueryKey = (params = {}) => ['order-now-stores', params]
+export const storeQueryKey = (id) => ['store', id]
+
+export async function fetchStores(locale = 'en') {
+  if (!useLiveBackend()) {
+    return getHomeStores().map((s) => ({ ...s, categoryId: undefined }))
+  }
+  return StoresService.listStores({ locale })
+}
+
+export async function fetchStore(id, locale = 'en') {
+  if (!useLiveBackend()) return getStore(id)
+  return StoresService.getStore(id, { locale })
+}
 
 const food = '/photos/food.jpg'
 const foodB = '/photos/food-b.jpg'
@@ -858,6 +876,15 @@ export function getStoreSeed(id) {
 }
 
 export function getStore(id) {
+  if (useLiveBackend()) {
+    return (
+      queryClient.getQueryData(storeQueryKey(id)) ||
+      (queryClient.getQueryData(storesQueryKey({})) || []).find(
+        (s) => s.id === id || s.slug === id || s.uuid === id,
+      ) ||
+      null
+    )
+  }
   const seed = getStoreSeed(id)
   if (!seed) return null
   if (typeof storeEnhancer === 'function') {

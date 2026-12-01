@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import BottomSheet from '../components/BottomSheet.jsx'
@@ -17,11 +18,19 @@ import {
 } from '../components/Icons.jsx'
 import TrackMap from '../components/TrackMap.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
 import { cancelCustomerOrder } from '../data/orderBridge.js'
-import { getMyOrder, rateMyOrder, subscribeMyOrders } from '../data/myOrders.js'
+import {
+  fetchMyOrder,
+  getMyOrder,
+  myOrderQueryKey,
+  rateMyOrder,
+  subscribeMyOrders,
+} from '../data/myOrders.js'
 import {
   cancelReasons,
   formatTrackClock,
+  fromMyOrder,
   getTrackOrder,
   helpTopics,
   statusCopy,
@@ -41,21 +50,54 @@ function TrackOrder() {
   const orderId = params.orderId || params.id
   const navigate = useNavigate()
   const { t, locale } = useLocale()
+  const liveBackend = useLiveBackend()
   useSyncExternalStore(subscribeMyOrders, () => getMyOrder(orderId)?.status || '', () => '')
-  const liveMine = getMyOrder(orderId)
-  const base = useMemo(
-    () => getTrackOrder(orderId),
-    [
-      orderId,
-      liveMine?.status,
-      liveMine?.eta,
-      liveMine?.statusLabel,
-      liveMine?.prepMin,
-      liveMine?.etaAtMs,
-      liveMine?.deliveredAtMs,
-      liveMine?.deliveredAt,
-    ],
-  )
+  const orderQuery = useQuery({
+    queryKey: myOrderQueryKey(orderId),
+    queryFn: () => fetchMyOrder(orderId),
+    enabled: liveBackend && Boolean(orderId),
+  })
+  const liveMine = liveBackend ? orderQuery.data || getMyOrder(orderId) : getMyOrder(orderId)
+  const base = useMemo(() => {
+    if (liveMine) return fromMyOrder(liveMine)
+    if (liveBackend) {
+      return {
+        id: orderId,
+        number: '',
+        storeId: '',
+        storeName: '',
+        storeLogo: '/photos/seller1.jpg',
+        storeVerified: false,
+        status: 'placed',
+        customerStatus: 'placed',
+        statusLabel: 'Loading…',
+        etaMinutes: 0,
+        etaClock: '',
+        deliveredAt: '',
+        delayed: false,
+        contactless: false,
+        address: { label: '', line: '', detail: '' },
+        riderNote: '',
+        paymentMethod: '',
+        rider: null,
+        items: [],
+        totals: { subtotal: 0, deliveryFee: 0, serviceFee: 0, discount: 0, total: 0 },
+        live: true,
+      }
+    }
+    return getTrackOrder(orderId)
+  }, [
+    orderId,
+    liveBackend,
+    liveMine,
+    liveMine?.status,
+    liveMine?.eta,
+    liveMine?.statusLabel,
+    liveMine?.prepMin,
+    liveMine?.etaAtMs,
+    liveMine?.deliveredAtMs,
+    liveMine?.deliveredAt,
+  ])
   const isLive = Boolean(base.live || liveMine)
 
   const [status, setStatus] = useState(base.status)
@@ -218,13 +260,14 @@ function TrackOrder() {
     setStoreChips((prev) => (prev.includes(chip) ? prev.filter((c) => c !== chip) : [...prev, chip]))
   }
 
-  function confirmCancel() {
+  async function confirmCancel() {
     if (!cancelReason) return
-    const result = cancelCustomerOrder(order.id, cancelReason)
+    const result = await cancelCustomerOrder(order.id, cancelReason)
     if (result?.ok === false) {
       setCancelOpen(false)
       return
     }
+    if (liveBackend) await orderQuery.refetch()
     setCancelled(true)
     setCancelOpen(false)
   }

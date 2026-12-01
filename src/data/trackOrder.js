@@ -96,7 +96,7 @@ export function formatTrackClock(ms, locale = 'en') {
   })
 }
 
-function fromMyOrder(mine) {
+export function fromMyOrder(mine) {
   if (!mine) return null
   const statusMap = {
     placed: 'placed',

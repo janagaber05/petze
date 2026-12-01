@@ -1,11 +1,58 @@
 export {
   addressLabels,
-  getCheckoutAddresses,
-  getCheckoutPaymentMethods,
-  getWallet,
+  getCheckoutAddresses as getMockCheckoutAddresses,
+  getCheckoutPaymentMethods as getMockCheckoutPaymentMethods,
+  getWallet as getMockWallet,
   toCheckoutAddress,
 } from './profile.js'
-import { getWallet } from './profile.js'
+import {
+  getCheckoutAddresses as getMockCheckoutAddresses,
+  getCheckoutPaymentMethods as getMockCheckoutPaymentMethods,
+  getWallet as getMockWallet,
+} from './profile.js'
+import { useLiveBackend } from '../lib/env.js'
+import { queryClient } from '../lib/queryClient.js'
+import * as OrdersService from '../services/orders.service.js'
+
+export const addressesQueryKey = ['checkout-addresses']
+export const walletQueryKey = ['wallet']
+
+export async function fetchCheckoutAddresses() {
+  if (!useLiveBackend()) return getMockCheckoutAddresses()
+  return OrdersService.listAddresses()
+}
+
+export async function fetchWallet() {
+  if (!useLiveBackend()) return getMockWallet()
+  return OrdersService.getWallet()
+}
+
+export async function fetchCheckoutPaymentMethods() {
+  if (!useLiveBackend()) return getMockCheckoutPaymentMethods()
+  const wallet = await fetchWallet()
+  return OrdersService.getCheckoutPaymentMethods(wallet.balance)
+}
+
+export function getCheckoutAddresses() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(addressesQueryKey) || []
+  }
+  return getMockCheckoutAddresses()
+}
+
+export function getCheckoutPaymentMethods() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(['checkout-payments']) || []
+  }
+  return getMockCheckoutPaymentMethods()
+}
+
+export function getWallet() {
+  if (useLiveBackend()) {
+    return queryClient.getQueryData(walletQueryKey) || { balance: 0, currency: 'EGP', transactions: [] }
+  }
+  return getMockWallet()
+}
 
 /** Live wallet snapshot for Profile / Checkout displays */
 export const petzeWallet = {
@@ -13,7 +60,7 @@ export const petzeWallet = {
     return getWallet().balance
   },
   get currency() {
-    return getWallet().currency
+    return getWallet().currency || 'EGP'
   },
 }
 
@@ -80,5 +127,5 @@ export const scheduleSlots = [
 ]
 
 export function createOrderId() {
-  return `ord-${Date.now().toString().slice(-6)}`
+  return `PZ-${String(Date.now()).slice(-5)}`
 }

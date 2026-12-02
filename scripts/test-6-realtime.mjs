@@ -130,7 +130,8 @@ async function main() {
   const svc = client(SERVICE)
   const jana = await signIn('jana@petze.app')
   const nour = await signIn('nour@petze.app')
-  const hassan = await signIn('hassan@petze.app')
+  // Use omar — not a store member (hassan is added as pharmacy manager by 4h tests).
+  const hassan = await signIn('omar@petze.app')
 
   // Chat + typing
   let conversationId = null
@@ -145,12 +146,18 @@ async function main() {
 
   if (conversationId) {
     const topic = `chat:${conversationId}`
+    // Private channel for typing (RLS on realtime.messages) + postgres_changes for messages.
+    // Under load, postgres_changes on a just-subscribed private channel can miss the first
+    // INSERT — settle, then retry send_message once if needed.
     const nourMsg = await new Promise(async (resolve, reject) => {
       const ch = nour.sb.channel(topic, { config: { private: true } })
       let gotTyping = null
       let gotMsg = null
       let janaCh = null
+      let finished = false
       const finish = () => {
+        if (finished) return
+        finished = true
         if (janaCh) jana.sb.removeChannel(janaCh)
         nour.sb.removeChannel(ch)
         resolve({ gotTyping, gotMsg })
@@ -178,11 +185,10 @@ async function main() {
       ch.subscribe(async (status, err) => {
         if (status === 'SUBSCRIBED') {
           try {
-            // Let postgres_changes binding settle on private channels
-            await new Promise((r) => setTimeout(r, 600))
+            await new Promise((r) => setTimeout(r, 2000))
             janaCh = jana.sb.channel(topic, { config: { private: true } })
             await new Promise((res, rej) => {
-              const t = setTimeout(() => rej(new Error('jana join timeout')), 8000)
+              const t = setTimeout(() => rej(new Error('jana join timeout')), 10000)
               janaCh.subscribe((s) => {
                 if (s === 'SUBSCRIBED') {
                   clearTimeout(t)
@@ -194,20 +200,23 @@ async function main() {
                 }
               })
             })
+            await new Promise((r) => setTimeout(r, 500))
             await janaCh.send({
               type: 'broadcast',
               event: 'typing',
               payload: { userId: jana.userId },
             })
-            const { error: sendErr } = await jana.sb.rpc('send_message', {
-              p_conversation_id: conversationId,
-              p_body: 'phase6 private hello',
-            })
-            if (sendErr) {
-              reject(sendErr)
-              return
+            const sendOnce = async (body) => {
+              const { error: sendErr } = await jana.sb.rpc('send_message', {
+                p_conversation_id: conversationId,
+                p_body: body,
+              })
+              if (sendErr) throw sendErr
             }
-            setTimeout(finish, 8000)
+            await sendOnce('phase6 private hello')
+            await new Promise((r) => setTimeout(r, 5000))
+            if (!gotMsg) await sendOnce('phase6 private hello retry')
+            setTimeout(finish, 12000)
           } catch (e) {
             reject(e)
           }

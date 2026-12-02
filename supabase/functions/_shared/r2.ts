@@ -85,7 +85,10 @@ export async function presignPut(
   if (cfg.localMock) {
     const base = publicFunctionsBase()
     const token = await mockToken('put', bucket, key, contentType, size)
-    return `${base}/functions/v1/media-local-put?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}&ct=${encodeURIComponent(contentType)}&cl=${size}&token=${encodeURIComponent(token)}`
+    const anon = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    const apikey = anon ? `&apikey=${encodeURIComponent(anon)}` : ''
+    // Kong requires apikey on /functions/v1; include it so browser PUTs work without extra headers.
+    return `${base}/functions/v1/media-local-put?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}&ct=${encodeURIComponent(contentType)}&cl=${size}&token=${encodeURIComponent(token)}${apikey}`
   }
   const url = new URL(objectUrl(cfg, bucket, key))
   url.searchParams.set('X-Amz-Expires', String(expiresSec))
@@ -111,7 +114,9 @@ export async function presignGet(
   if (cfg.localMock) {
     const base = publicFunctionsBase()
     const token = await mockToken('get', bucket, key, '', 0)
-    return `${base}/functions/v1/media-local-put?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}&token=${encodeURIComponent(token)}&op=get`
+    const anon = Deno.env.get('SUPABASE_ANON_KEY') || ''
+    const apikey = anon ? `&apikey=${encodeURIComponent(anon)}` : ''
+    return `${base}/functions/v1/media-local-put?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}&token=${encodeURIComponent(token)}&op=get${apikey}`
   }
   const url = new URL(objectUrl(cfg, bucket, key))
   url.searchParams.set('X-Amz-Expires', String(expiresSec))

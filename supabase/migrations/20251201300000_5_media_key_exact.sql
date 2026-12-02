@@ -1,5 +1,8 @@
 -- Phase 5 cleanup: media_key_matches exact match only (no LIKE).
 
+-- Remove the older 3-arg overload so 3-arg calls resolve uniquely to this function.
+drop function if exists public.media_key_matches(text, text, text);
+
 create or replace function public.media_key_matches(
   p_key text,
   p_file_key text,
@@ -46,3 +49,6 @@ $$;
 
 comment on function public.media_key_matches(text, text, text, text) is
   'Exact match: file_key = key, file_url = key, or file_url = publicBase/key. No LIKE.';
+
+revoke all on function public.media_key_matches(text, text, text, text) from public;
+grant execute on function public.media_key_matches(text, text, text, text) to authenticated;

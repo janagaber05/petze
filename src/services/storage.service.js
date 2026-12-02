@@ -100,12 +100,22 @@ export async function uploadFile(kind, file, { entityId = null } = {}) {
 
   const contentType = meta.contentType || prepared.contentType
   const contentLength = Number(meta.contentLength ?? prepared.blob.size)
+  const putHeaders = {
+    'Content-Type': contentType,
+    'Content-Length': String(contentLength),
+  }
+  // Local mock upload URLs hit Kong /functions/v1 and need the anon key.
+  if (String(meta.uploadUrl || '').includes('/functions/v1/')) {
+    const supabase = getSupabase()
+    const anon = supabase?.supabaseKey || import.meta.env.VITE_SUPABASE_ANON_KEY
+    if (anon) {
+      putHeaders.apikey = anon
+      putHeaders.Authorization = `Bearer ${anon}`
+    }
+  }
   const putRes = await fetch(meta.uploadUrl, {
     method: 'PUT',
-    headers: {
-      'Content-Type': contentType,
-      'Content-Length': String(contentLength),
-    },
+    headers: putHeaders,
     body: prepared.blob,
   })
   if (!putRes.ok) {

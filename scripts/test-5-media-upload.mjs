@@ -57,12 +57,18 @@ async function invoke(token, name, body) {
 }
 
 async function putUpload(uploadUrl, body, contentType, contentLength) {
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Length': String(contentLength),
+  }
+  // Local mock PUTs go through Kong /functions/v1 and need the anon key.
+  if (String(uploadUrl).includes('/functions/v1/')) {
+    headers.apikey = ANON
+    headers.Authorization = `Bearer ${ANON}`
+  }
   return fetch(uploadUrl, {
     method: 'PUT',
-    headers: {
-      'Content-Type': contentType,
-      'Content-Length': String(contentLength),
-    },
+    headers,
     body,
   })
 }

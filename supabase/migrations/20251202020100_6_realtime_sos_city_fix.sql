@@ -7,12 +7,10 @@ security definer
 set search_path = public, extensions
 as $$
 begin
-  if new.city_id is null then
-    -- Prefer exact location for routing (jittered public_location can flip neighbor cities).
-    new.city_id := public.nearest_city_id(
-      coalesce(new.location, new.public_location)
-    );
-  end if;
+  -- Always derive from location; ignore any client-supplied city_id.
+  new.city_id := public.nearest_city_id(
+    coalesce(new.location, new.public_location)
+  );
   return new;
 end;
 $$;

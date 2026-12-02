@@ -21,8 +21,7 @@ comment on column public.sos_partners.service_radius_m is
   'Meters from partner.location used for sos:city topic access when city_id differs.';
 
 grant select (city_id) on table public.stray_reports to anon, authenticated;
-grant insert (city_id) on table public.stray_reports to authenticated;
-grant update (city_id) on table public.stray_reports to authenticated;
+-- city_id is server-assigned only (stray_reports_assign_city); no client write grants
 
 -- -----------------------------------------------------------------------------
 -- 2. Nearest city helper + BEFORE trigger (after public_location is set)
@@ -54,13 +53,11 @@ security definer
 set search_path = public, extensions
 as $$
 begin
-  if new.city_id is null then
-    -- Prefer exact location for routing (jittered public_location can flip to a neighbor city).
-    -- Fall back to public_location when exact point is absent.
-    new.city_id := public.nearest_city_id(
-      coalesce(new.location, new.public_location)
-    );
-  end if;
+  -- Always derive from location; ignore any client-supplied city_id.
+  -- Prefer exact location (jittered public_location can flip neighbor cities).
+  new.city_id := public.nearest_city_id(
+    coalesce(new.location, new.public_location)
+  );
   return new;
 end;
 $$;

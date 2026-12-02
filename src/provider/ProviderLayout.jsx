@@ -46,6 +46,8 @@ import {
   providerBranchesQueryKey,
   subscribeProviderPanel,
 } from '../data/providerPanel.js'
+import { listMySosPartners } from '../services/sos.service.js'
+import { subscribeChannel } from '../services/realtime.service.js'
 import {
   canAccessProviderNavId,
   navIdsForProviderRole,
@@ -166,6 +168,62 @@ function ProviderLayoutInner() {
     checkProviderDocExpiryNotifications(active.id)
     checkEmergencyReminder(active.id)
   }, [active?.id])
+
+  // SOS partner live feed: city topic (nearby new reports) + assigned partner topic
+  useEffect(() => {
+    if (!live || !session.loggedIn) return undefined
+    let cancelled = false
+    const unsubs = []
+    const track = (fn) => {
+      if (cancelled) {
+        try {
+          fn()
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+      unsubs.push(fn)
+    }
+    ;(async () => {
+      try {
+        const partners = await listMySosPartners()
+        if (cancelled || !partners.length) return
+        const cityIds = new Set()
+        for (const p of partners) {
+          track(
+            subscribeChannel(`sos:${p.id}`, {
+              privateChannel: true,
+              onBroadcast: () => {},
+            }),
+          )
+          for (const cityId of p.cityIds || []) {
+            if (!cityId || cityIds.has(cityId)) continue
+            cityIds.add(cityId)
+            track(
+              subscribeChannel(`sos:city:${cityId}`, {
+                privateChannel: true,
+                onBroadcast: () => {},
+              }),
+            )
+          }
+        }
+      } catch {
+        /* ignore — membership may be empty in mock */
+      }
+    })()
+    return () => {
+      cancelled = true
+      while (unsubs.length) {
+        const fn = unsubs.pop()
+        try {
+          fn()
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, [live, session.loggedIn, session.activeProviderId])
 
   if (routeBlocked) {
     return <Navigate to="/provider" replace />

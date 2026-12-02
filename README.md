@@ -69,7 +69,7 @@ node scripts/test-5-media-upload.mjs
 
 Sensitive tables use **private broadcast** (`realtime.send`) with allow-listed fields:
 
-- `stray_reports` → topics `sos:reporter:<uid>`, `sos:<partner_id>`, `sos:staff` (no location / location_salt / reporter_id)
+- `stray_reports` → topics `sos:reporter:<uid>`, `sos:<partner_id>`, `sos:staff`, and on INSERT/`new` also `sos:city:<city_id>` (no location / location_salt / reporter_id)
 - `prescriptions` → `rx:<store_id>` + `order:<order_id>` (no image keys)
 - `delivery_tracking` → `order:<order_id>` (rider point only)
 

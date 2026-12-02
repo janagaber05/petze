@@ -242,4 +242,27 @@ export async function getMyStrayReport(id) {
   return list.find((r) => r.id === id) || null
 }
 
+/**
+ * SOS partners + city topics the current user may subscribe to
+ * (home city_id and cities covered by service_radius_m).
+ */
+export async function listMySosPartners() {
+  const supabase = getSupabase()
+  const { data, error } = await supabase.rpc('list_my_sos_city_topic_ids')
+  if (error) throw new Error(error.message)
+  const byPartner = new Map()
+  for (const row of data || []) {
+    if (!row?.partner_id) continue
+    const cur = byPartner.get(row.partner_id) || {
+      id: row.partner_id,
+      cityIds: [],
+    }
+    if (row.city_id && !cur.cityIds.includes(row.city_id)) {
+      cur.cityIds.push(row.city_id)
+    }
+    byPartner.set(row.partner_id, cur)
+  }
+  return [...byPartner.values()]
+}
+
 export { haversineKm, parseLocation }

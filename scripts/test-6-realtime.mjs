@@ -1,10 +1,14 @@
 /**
- * Phase 6 fix — private broadcast + isolation.
+ * Phase 6 — private broadcast + isolation + SOS city feed.
  * - jana↔nour chat + typing on private chat:<id>
  * - third user cannot join chat topic / receive typing
  * - stray broadcast payload has no location/location_salt/reporter_id
+ * - nearby SOS partner gets new report on sos:city:<city_id>
  * - order broadcast for jana only
  */
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import { execFileSync } from 'node:child_process'
 
@@ -102,6 +106,15 @@ async function tryJoinPrivate(sb, topic, timeoutMs = 5000) {
 }
 
 async function main() {
+  // Typing throttle in ChatConversation
+  {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const src = readFileSync(join(root, 'src/pages/ChatConversation.jsx'), 'utf8')
+    if (/typingLastSentRef[\s\S]*<\s*2000/.test(src)) {
+      pass('typing throttled to 1 event / 2s')
+    } else fail('typing throttled to 1 event / 2s', 'missing 2000ms gate')
+  }
+
   // Publication should NOT include sensitive tables
   {
     const { rows } = dbQuery(
@@ -242,63 +255,124 @@ async function main() {
     }
   }
 
-  // Stray broadcast payload inspection
+  // Stray broadcast payload + nearby partner city feed
   {
-    const sub = await subscribePrivateBroadcast(jana.sb, `sos:reporter:${jana.userId}`, [
-      'INSERT',
-      'UPDATE',
-    ]).catch((e) => {
-      fail('reporter joins sos:reporter', e.message)
-      return null
-    })
+    const partner = await signIn('clinic@pawsandclaws.eg')
+    const { rows: partnerRows } = dbQuery(
+      "select id::text as id, city_id::text as city_id from public.sos_partners where slug = 'sp-maadi-rescue' limit 1",
+    )
+    const partnerRow = partnerRows?.[0]
+    if (!partnerRow?.city_id) fail('seed SOS partner city', 'missing sp-maadi-rescue.city_id')
+    else {
+      const cityTopic = `sos:city:${partnerRow.city_id}`
+      const reporterSub = await subscribePrivateBroadcast(
+        jana.sb,
+        `sos:reporter:${jana.userId}`,
+        ['INSERT', 'UPDATE'],
+      ).catch((e) => {
+        fail('reporter joins sos:reporter', e.message)
+        return null
+      })
 
-    if (sub) {
-      const { data: report, error } = await jana.sb
-        .from('stray_reports')
-        .insert({
-          reporter_id: jana.userId,
-          animal_type: 'dog',
-          status: 'new',
-          note: 'phase6 broadcast test',
-          location: 'SRID=4326;POINT(31.25 30.05)',
-        })
-        .select('id')
-        .single()
+      // Partner listens on home city + radius-covered cities (same as panel)
+      const { data: topicRows, error: topicErr } = await partner.sb.rpc(
+        'list_my_sos_city_topic_ids',
+      )
+      if (topicErr) fail('list_my_sos_city_topic_ids', topicErr.message)
+      const cityIds = [
+        ...new Set(
+          (topicRows || [])
+            .map((r) => r.city_id)
+            .filter(Boolean)
+            .concat([partnerRow.city_id]),
+        ),
+      ]
 
-      if (error) {
-        // geography insert may need different format
-        const { data: report2, error: e2 } = await svc
-          .from('stray_reports')
-          .insert({
-            reporter_id: jana.userId,
-            animal_type: 'dog',
-            status: 'new',
-            note: 'phase6 broadcast test',
-          })
-          .select('id')
-          .single()
-        if (e2) fail('seed stray report', e2.message)
-        else {
-          await svc
-            .from('stray_reports')
-            .update({ status: 'assigned' })
-            .eq('id', report2.id)
-          const evt = await sub.wait()
-          const body = evt?.payload || {}
-          const bad =
-            'location' in body || 'location_salt' in body || 'reporter_id' in body
-          if (!evt) fail('stray broadcast payload', 'no event')
-          else if (bad) fail('stray broadcast payload leaked', JSON.stringify(body))
-          else pass('stray broadcast without exact location', JSON.stringify(body))
-          await svc.from('stray_reports').delete().eq('id', report2.id)
-        }
-      } else {
-        const evt = await sub.wait()
-        const body = evt?.payload || {}
-        const bad = 'location' in body || 'location_salt' in body || 'reporter_id' in body
-        if (!evt) fail('stray broadcast payload', 'no event')
+      let resolvePartnerEvt
+      const partnerEvtPromise = new Promise((resolve) => {
+        resolvePartnerEvt = resolve
+      })
+      const partnerChannels = []
+      try {
+        await Promise.all(
+          cityIds.map(
+            (cid) =>
+              new Promise((resolve, reject) => {
+                const topic = `sos:city:${cid}`
+                const ch = partner.sb.channel(topic, { config: { private: true } })
+                partnerChannels.push(ch)
+                ch.on('broadcast', { event: 'INSERT' }, (payload) => {
+                  resolvePartnerEvt({
+                    topic,
+                    payload: payload?.payload ?? payload,
+                  })
+                })
+                const timer = setTimeout(() => reject(new Error(`join timeout ${topic}`)), 10000)
+                ch.subscribe((status, err) => {
+                  if (status === 'SUBSCRIBED') {
+                    clearTimeout(timer)
+                    resolve()
+                  }
+                  if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                    clearTimeout(timer)
+                    reject(new Error(err?.message || status))
+                  }
+                })
+              }),
+          ),
+        )
+        pass('partner joins sos:city topics', String(cityIds.length))
+      } catch (e) {
+        fail('partner joins sos:city topics', e.message)
+      }
+
+      const thirdCity = await tryJoinPrivate(hassan.sb, cityTopic)
+      const partnerTimeout = setTimeout(() => resolvePartnerEvt(null), 10000)
+
+      // Insert near Maadi so nearest_city (exact location) → maadi
+      const { rows: inserted } = dbQuery(`
+        insert into public.stray_reports (reporter_id, animal_type, status, note, location)
+        values (
+          '${jana.userId}'::uuid,
+          'dog',
+          'new',
+          'phase6 city feed test',
+          ST_SetSRID(ST_MakePoint(31.27, 29.96), 4326)::geography
+        )
+        returning id::text as id, city_id::text as city_id
+      `)
+      const report = inserted?.[0]
+      if (!report?.id) fail('seed stray report near maadi', 'insert failed')
+      else {
+        const reporterEvt = reporterSub ? await reporterSub.wait() : null
+        const partnerEvt = await partnerEvtPromise
+        clearTimeout(partnerTimeout)
+        for (const ch of partnerChannels) partner.sb.removeChannel(ch)
+
+        const body = reporterEvt?.payload || partnerEvt?.payload || {}
+        const bad =
+          'location' in body || 'location_salt' in body || 'reporter_id' in body
+
+        if (!reporterEvt && !partnerEvt) fail('stray broadcast payload', 'no event')
         else if (bad) fail('stray broadcast payload leaked', JSON.stringify(body))
         else pass('stray broadcast without exact location', JSON.stringify(body))
+
+        if (partnerEvt?.payload?.id === report.id && partnerEvt.payload.status === 'new') {
+          pass(
+            'nearby partner gets new report live',
+            `city=${report.city_id} via ${partnerEvt.topic}`,
+          )
+        } else {
+          fail(
+            'nearby partner gets new report live',
+            JSON.stringify({ report, partnerEvt }),
+          )
+        }
+
+        if (thirdCity !== 'SUBSCRIBED') {
+          pass('third user cannot join sos:city', thirdCity)
+        } else fail('third user cannot join sos:city', thirdCity)
+
         await svc.from('stray_reports').delete().eq('id', report.id)
       }
     }

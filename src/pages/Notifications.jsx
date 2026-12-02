@@ -5,6 +5,9 @@ import BottomSheet from '../components/BottomSheet.jsx'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
+import { getAuthState } from '../services/auth.service.js'
+import { useToast } from '../components/Toast.jsx'
 import {
   BellIcon,
   CheckIcon,
@@ -286,6 +289,7 @@ function Notifications() {
   const navigate = useNavigate()
   const { t, tOr, locale } = useLocale()
   const live = useLiveBackend()
+  const { showToast } = useToast()
   const queryClient = useQueryClient()
   const mockList = useSyncExternalStore(subscribeNotifications, getSnapshot, getSnapshot)
   const notifQuery = useQuery({
@@ -293,7 +297,7 @@ function Notifications() {
     queryFn: () => fetchNotifications({ locale }),
     enabled: live,
     refetchOnWindowFocus: true,
-    refetchInterval: live ? 20_000 : false,
+    refetchInterval: live ? 60_000 : false,
   })
   const list = live ? notifQuery.data || [] : mockList
   const pushEnabled = useSyncExternalStore(subscribeNotifications, getPushSnapshot, getPushSnapshot)
@@ -304,6 +308,24 @@ function Notifications() {
   const [pull, setPull] = useState(0)
   const scrollRef = useRef(null)
   const pullRef = useRef(null)
+
+  useEffect(() => {
+    if (!live) return undefined
+    const uid = getAuthState()?.user?.id
+    if (!uid) return undefined
+    return subscribeChannel(`notifications:${uid}`, {
+      changes: [
+        { event: '*', table: 'notifications', filter: `profile_id=eq.${uid}` },
+      ],
+      invalidateKeys: [notificationsQueryKey({}), ['home-unread']],
+      onChange: (payload) => {
+        if (payload?.eventType === 'INSERT') {
+          const title = payload.new?.title_en || payload.new?.title || 'New notification'
+          showToast(title)
+        }
+      },
+    })
+  }, [live, showToast])
 
   useEffect(() => {
     if (live) {

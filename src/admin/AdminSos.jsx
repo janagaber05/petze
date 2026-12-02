@@ -1,7 +1,9 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
+import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
 import {
   assignStrayPartner,
   getAdminSosRevision,
@@ -9,6 +11,7 @@ import {
   getAdminStrayPartners,
   getStrayReport,
   getStrayReports,
+  refreshAdminSos,
   subscribeAdminSos,
   updateStrayReportStatus,
 } from '../data/adminSos.js'
@@ -26,6 +29,7 @@ const TONE = { new: 'danger', assigned: 'warn', picked_up: 'ok' }
 function AdminSos() {
   const { tOr, locale } = useLocale()
   const { showToast } = useToast()
+  const live = useLiveBackend()
   const [params, setParams] = useSearchParams()
   const rev = useSyncExternalStore(subscribeAdminSos, getAdminSosRevision, getAdminSosRevision)
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'vets'
@@ -33,6 +37,17 @@ function AdminSos() {
   const [status, setStatus] = useState('all')
   const [pick, setPick] = useState('')
   const [nextStatus, setNextStatus] = useState(null)
+
+  useEffect(() => {
+    if (!live) return undefined
+    return subscribeChannel('sos:staff', {
+      privateChannel: true,
+      broadcastEvent: ['INSERT', 'UPDATE'],
+      onBroadcast: () => {
+        refreshAdminSos(true)
+      },
+    })
+  }, [live])
 
   const L = (k, f) => tOr(`admin.sos.${k}`, f)
   const when = (ms) => new Date(ms).toLocaleString(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {

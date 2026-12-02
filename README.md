@@ -63,3 +63,20 @@ npx supabase functions serve --env-file supabase/functions/.env
 node scripts/test-5-media-upload.mjs
 ```
 
+## Phase 6 — Realtime (review)
+
+`supabase_realtime` publication: `messages`, `conversation_participants`, `orders`, `order_status_history`, `notifications` only.
+
+Sensitive tables use **private broadcast** (`realtime.send`) with allow-listed fields:
+
+- `stray_reports` → topics `sos:reporter:<uid>`, `sos:<partner_id>`, `sos:staff` (no location / location_salt / reporter_id)
+- `prescriptions` → `rx:<store_id>` + `order:<order_id>` (no image keys)
+- `delivery_tracking` → `order:<order_id>` (rider point only)
+
+Private channel RLS is on `realtime.messages`. Mock mode skips Realtime.
+
+```bash
+node scripts/test-6-realtime.mjs
+```
+
+

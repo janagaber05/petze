@@ -25,6 +25,7 @@ import {
   fetchConversation,
   formatNow,
   getConversation,
+  inboxQueryKey,
   markChatReadLive,
   nextAutoReply,
   quickReplies,
@@ -39,6 +40,8 @@ import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
 import { uploadFile } from '../services/storage.service.js'
+import { broadcastOn, subscribeChannelWithHandle } from '../services/realtime.service.js'
+import { getAuthState } from '../services/auth.service.js'
 import './ChatConversation.css'
 
 const SAFETY_KEY = 'petze-chat-safety-dismissed'
@@ -103,11 +106,54 @@ function ChatConversation() {
     return undefined
   }, [live, conversationId])
 
+  const typingChannelRef = useRef(null)
+  const typingTimerRef = useRef(null)
+  const typingLastSentRef = useRef(0)
+
+  useEffect(() => {
+    if (!live || !conversationId) return undefined
+    const me = getAuthState()?.user?.id
+    const { channel, unsubscribe } = subscribeChannelWithHandle(`chat:${conversationId}`, {
+      privateChannel: true,
+      changes: [
+        {
+          event: 'INSERT',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+      ],
+      invalidateKeys: [conversationQueryKey(chatId), inboxQueryKey({})],
+      broadcastEvent: 'typing',
+      onBroadcast: (payload) => {
+        if (!payload || payload.userId === me) return
+        setTyping(true)
+        window.clearTimeout(typingTimerRef.current)
+        typingTimerRef.current = window.setTimeout(() => setTyping(false), 1800)
+      },
+    })
+    typingChannelRef.current = channel
+    return () => {
+      window.clearTimeout(typingTimerRef.current)
+      typingChannelRef.current = null
+      unsubscribe()
+    }
+  }, [live, conversationId, chatId])
+
   useEffect(() => {
     const node = scrollerRef.current
     if (!node) return
     node.scrollTop = node.scrollHeight
   }, [messages, typing])
+
+  function onDraftChange(value) {
+    setDraft(value)
+    if (!live || !conversationId || !value.trim()) return
+    const now = Date.now()
+    if (now - typingLastSentRef.current < 2000) return
+    typingLastSentRef.current = now
+    const me = getAuthState()?.user?.id
+    broadcastOn(typingChannelRef.current, 'typing', { userId: me }).catch(() => {})
+  }
 
   function goBack() {
     if (window.history.length > 1) navigate(-1)
@@ -401,7 +447,7 @@ function ChatConversation() {
           <input
             className="chat-input"
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => onDraftChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()

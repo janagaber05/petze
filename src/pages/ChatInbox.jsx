@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
+import { getAuthState } from '../services/auth.service.js'
 import {
   ArchiveIcon,
   ChatIcon,
@@ -149,11 +151,27 @@ function ChatInbox() {
     queryFn: () => fetchInboxThreads({ filter, query }),
     enabled: live,
     refetchOnWindowFocus: true,
-    refetchInterval: live ? 20_000 : false,
+    refetchInterval: live ? 60_000 : false,
   })
   const threads = (live ? inboxQuery.data || [] : getInboxThreads({ filter, query })).filter(
     (thread) => !hidden.includes(thread.id),
   )
+
+  useEffect(() => {
+    if (!live) return undefined
+    const uid = getAuthState()?.user?.id
+    if (!uid) return undefined
+    return subscribeChannel(`chat-inbox:${uid}`, {
+      changes: [
+        {
+          event: '*',
+          table: 'conversation_participants',
+          filter: `profile_id=eq.${uid}`,
+        },
+      ],
+      invalidateKeys: [inboxQueryKey({})],
+    })
+  }, [live])
 
   return (
     <div className="chat-inbox">

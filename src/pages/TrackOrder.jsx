@@ -40,6 +40,7 @@ import {
   trackSteps,
 } from '../data/trackOrder.js'
 import SubHeader from '../components/SubHeader.jsx'
+import { subscribeChannel } from '../services/realtime.service.js'
 import './TrackOrder.css'
 
 const COLLAPSED = 0.46
@@ -57,6 +58,20 @@ function TrackOrder() {
     queryFn: () => fetchMyOrder(orderId),
     enabled: liveBackend && Boolean(orderId),
   })
+
+  useEffect(() => {
+    if (!liveBackend || !orderId) return undefined
+    return subscribeChannel(`order:${orderId}`, {
+      privateChannel: true,
+      changes: [
+        { event: '*', table: 'orders', filter: `id=eq.${orderId}` },
+        { event: 'INSERT', table: 'order_status_history', filter: `order_id=eq.${orderId}` },
+      ],
+      broadcastEvent: ['INSERT', 'UPDATE'],
+      onBroadcast: () => {},
+      invalidateKeys: [myOrderQueryKey(orderId), ['my-orders']],
+    })
+  }, [liveBackend, orderId])
   const liveMine = liveBackend ? orderQuery.data || getMyOrder(orderId) : getMyOrder(orderId)
   const base = useMemo(() => {
     if (liveMine) return fromMyOrder(liveMine)

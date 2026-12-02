@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Outlet, useNavigate, useOutletContext } from 'react-router-dom'
 import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
 import { PharmacyRxThumb } from '../components/PharmacyThumb.jsx'
 import { SearchIcon, StarIcon } from '../components/Icons.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -369,8 +370,28 @@ function VendorOrders() {
     queryKey: vendorOrdersQueryKey(store?.id, { tab, query, date }),
     queryFn: () => fetchVendorOrders(store.id, { tab, query, date }),
     enabled: live && Boolean(store?.id),
-    refetchInterval: live ? 12_000 : false,
+    refetchInterval: live ? 60_000 : false,
   })
+
+  const seenOrderIdsRef = useRef(new Set())
+  useEffect(() => {
+    if (!live || !store?.id) return undefined
+    return subscribeChannel(`vendor-orders:${store.id}`, {
+      changes: [
+        { event: 'INSERT', table: 'orders', filter: `store_id=eq.${store.id}` },
+        { event: 'UPDATE', table: 'orders', filter: `store_id=eq.${store.id}` },
+      ],
+      invalidateKeys: [['vendor-orders', store.id]],
+      onChange: (payload) => {
+        if (payload?.eventType !== 'INSERT') return
+        const id = payload.new?.id
+        if (!id || seenOrderIdsRef.current.has(id)) return
+        seenOrderIdsRef.current.add(id)
+        if (soundOn) playVendorOrderChime()
+        showToast(t('vendor.orders.toastNewOrder') || 'New order')
+      },
+    })
+  }, [live, store?.id, soundOn, showToast, t])
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 768px)')

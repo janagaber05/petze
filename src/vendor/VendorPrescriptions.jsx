@@ -5,6 +5,7 @@ import { PharmacyRxThumb } from '../components/PharmacyThumb.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
 import { getVendorRevision, subscribeVendor } from '../data/vendor.js'
 import {
   canApprovePrescriptions,
@@ -51,13 +52,27 @@ function VendorPrescriptions() {
     queryKey: vendorPrescriptionsQueryKey(storeId),
     queryFn: () => fetchVendorPrescriptions(storeId),
     enabled: live && Boolean(storeId),
-    refetchInterval: live ? 12_000 : false,
+    refetchInterval: live ? 60_000 : false,
   })
   useQuery({
     queryKey: vendorCanApproveRxQueryKey(storeId),
     queryFn: () => fetchCanApprovePrescriptions(storeId),
     enabled: live && Boolean(storeId),
   })
+
+  useEffect(() => {
+    if (!live || !storeId) return undefined
+    return subscribeChannel(`rx:${storeId}`, {
+      privateChannel: true,
+      broadcastEvent: ['INSERT', 'UPDATE'],
+      invalidateKeys: [vendorPrescriptionsQueryKey(storeId), ['vendor-orders']],
+      onBroadcast: (_payload, meta) => {
+        if (meta?.event === 'INSERT') {
+          showToast(t('vendor.pharmacy.newRxToast') || 'New prescription')
+        }
+      },
+    })
+  }, [live, storeId, showToast, t])
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)

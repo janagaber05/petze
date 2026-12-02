@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LocationSheet from '../components/LocationSheet.jsx'
@@ -26,6 +27,10 @@ import {
   VerifiedIcon,
 } from '../components/Icons.jsx'
 import CustomerModerationBanner from '../components/CustomerModerationBanner.jsx'
+import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
+import { getAuthState } from '../services/auth.service.js'
+import * as NotificationsService from '../services/notifications.service.js'
 import {
   getUnreadCount,
   notifications,
@@ -131,7 +136,28 @@ function Tile({ label, icon, to, href, tone }) {
 }
 
 function Home() {
-  const unreadCount = useSyncExternalStore(subscribeNotifications, getHomeUnread, getHomeUnread)
+  const live = useLiveBackend()
+  const mockUnread = useSyncExternalStore(subscribeNotifications, getHomeUnread, getHomeUnread)
+  const unreadQuery = useQuery({
+    queryKey: ['home-unread'],
+    queryFn: () => NotificationsService.getUnreadCount(),
+    enabled: live,
+    refetchOnWindowFocus: true,
+  })
+  const unreadCount = live ? unreadQuery.data || 0 : mockUnread
+
+  useEffect(() => {
+    if (!live) return undefined
+    const uid = getAuthState()?.user?.id
+    if (!uid) return undefined
+    return subscribeChannel(`home-bell:${uid}`, {
+      changes: [
+        { event: '*', table: 'notifications', filter: `profile_id=eq.${uid}` },
+      ],
+      invalidateKeys: [['home-unread'], ['notifications']],
+    })
+  }, [live])
+
   const area = useSyncExternalStore(subscribeLocation, getSelectedArea, getSelectedArea)
   useSyncExternalStore(subscribeProviderPanel, getProviderPanelRevision, getProviderPanelRevision)
   useSyncExternalStore(subscribeVendor, getVendorRevision, getVendorRevision)

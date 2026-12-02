@@ -7,6 +7,9 @@ import MainHeader from '../components/MainHeader.jsx'
 import { useLocale } from '../context/LocaleContext.jsx'
 import { getProfile } from '../data/profile.js'
 import { useLiveBackend } from '../lib/env.js'
+import { subscribeChannel } from '../services/realtime.service.js'
+import { getAuthState } from '../services/auth.service.js'
+import { myStrayReportsQueryKey } from '../data/strayPartners.js'
 import {
   ArrowRightIcon,
   InfoIcon,
@@ -80,6 +83,18 @@ function Sos() {
     return () => {
       cancelled = true
     }
+  }, [live])
+
+  useEffect(() => {
+    if (!live) return undefined
+    const uid = getAuthState()?.user?.id
+    if (!uid) return undefined
+    return subscribeChannel(`sos:reporter:${uid}`, {
+      privateChannel: true,
+      broadcastEvent: ['INSERT', 'UPDATE'],
+      onBroadcast: () => {},
+      invalidateKeys: [myStrayReportsQueryKey],
+    })
   }, [live])
 
   const hasCoords = coords?.lat != null && coords?.lng != null
